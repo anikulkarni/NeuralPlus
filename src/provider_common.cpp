@@ -8,6 +8,7 @@
 #include <limits>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 
 namespace neuralplus::provider_detail {
@@ -23,20 +24,20 @@ namespace {
     return character;
 }
 
-[[nodiscard]] bool ascii_equal_case_insensitive(std::string_view left, std::string_view right) {
+[[nodiscard]] bool ascii_equal_case_insensitive(string_view left, string_view right) {
     if (left.size() != right.size()) {
         return false;
     }
-    return std::equal(left.begin(), left.end(), right.begin(), [](char lhs, char rhs) {
+    return equal(left.begin(), left.end(), right.begin(), [](char lhs, char rhs) {
         const auto left_value = static_cast<unsigned char>(lhs);
         const auto right_value = static_cast<unsigned char>(rhs);
         return ascii_lower(left_value) == ascii_lower(right_value);
     });
 }
 
-[[nodiscard]] bool sensitive_header_name(std::string_view name) {
-    std::string normalized_name(name);
-    std::transform(
+[[nodiscard]] bool sensitive_header_name(string_view name) {
+    string normalized_name(name);
+    transform(
         normalized_name.begin(), normalized_name.end(),
         normalized_name.begin(), [](char character) {
             return static_cast<char>(
@@ -46,52 +47,52 @@ namespace {
         normalized_name.size() >= 6U &&
         normalized_name.compare(normalized_name.size() - 6U, 6U,
                                 "-token") == 0;
-    return normalized_name.find("authorization") != std::string::npos ||
-           normalized_name.find("api-key") != std::string::npos ||
-           normalized_name.find("apikey") != std::string::npos ||
-           normalized_name.find("secret") != std::string::npos ||
-           normalized_name.find("credential") != std::string::npos ||
+    return normalized_name.find("authorization") != string::npos ||
+           normalized_name.find("api-key") != string::npos ||
+           normalized_name.find("apikey") != string::npos ||
+           normalized_name.find("secret") != string::npos ||
+           normalized_name.find("credential") != string::npos ||
            token_suffix || normalized_name == "cookie";
 }
 
-[[nodiscard]] bool authorization_header_name(std::string_view name) {
-    std::string normalized_name(name);
-    std::transform(
+[[nodiscard]] bool authorization_header_name(string_view name) {
+    string normalized_name(name);
+    transform(
         normalized_name.begin(), normalized_name.end(),
         normalized_name.begin(), [](char character) {
             return static_cast<char>(
                 ascii_lower(static_cast<unsigned char>(character)));
         });
-    return normalized_name.find("authorization") != std::string::npos;
+    return normalized_name.find("authorization") != string::npos;
 }
 
-void append_unique_secret(SensitiveValues& values, std::string_view value) {
+void append_unique_secret(SensitiveValues& values, string_view value) {
     if (value.empty()) {
         return;
     }
-    const auto duplicate = std::find(values.begin(), values.end(), value);
+    const auto duplicate = find(values.begin(), values.end(), value);
     if (duplicate == values.end()) {
         values.emplace_back(value);
     }
 }
 
-[[nodiscard]] std::string redact_sensitive_values(
-    std::string_view input, const SensitiveValues& sensitive_values) {
+[[nodiscard]] string redact_sensitive_values(
+    string_view input, const SensitiveValues& sensitive_values) {
     SensitiveValues ordered_values = sensitive_values;
-    std::sort(ordered_values.begin(), ordered_values.end(),
-              [](const std::string& left, const std::string& right) {
+    sort(ordered_values.begin(), ordered_values.end(),
+              [](const string& left, const string& right) {
                   return left.size() > right.size();
               });
 
-    static constexpr std::string_view replacement{"[REDACTED]"};
-    std::string result;
+    static constexpr string_view replacement{"[REDACTED]"};
+    string result;
     result.reserve(input.size());
     // Match against the original input once so a secret cannot alter or match
     // text in the replacement marker itself.
-    for (std::size_t index = 0; index < input.size();) {
-        const auto match = std::find_if(
+    for (size_t index = 0; index < input.size();) {
+        const auto match = find_if(
             ordered_values.begin(), ordered_values.end(),
-            [input, index](const std::string& secret) {
+            [input, index](const string& secret) {
                 return !secret.empty() && index + secret.size() <= input.size() &&
                        input.compare(index, secret.size(), secret) == 0;
             });
@@ -110,7 +111,7 @@ void redact_json_strings(
     JsonValue& value, const SensitiveValues& sensitive_values) {
     if (value.is_string()) {
         value = redact_sensitive_values(
-            value.get_ref<const std::string&>(), sensitive_values);
+            value.get_ref<const string&>(), sensitive_values);
         return;
     }
     if (value.is_array()) {
@@ -136,43 +137,43 @@ void redact_json_strings(
     value = std::move(redacted);
 }
 
-[[nodiscard]] std::optional<std::string> environment_value(std::string_view name) {
+[[nodiscard]] optional<string> environment_value(string_view name) {
     if (name.empty()) {
-        return std::nullopt;
+        return nullopt;
     }
-    const std::string owned_name{name};
+    const string owned_name{name};
 #if defined(_WIN32)
     char* value = nullptr;
-    std::size_t value_size = 0;
+    size_t value_size = 0;
     if (_dupenv_s(&value, &value_size, owned_name.c_str()) != 0 ||
         value == nullptr) {
-        std::free(value);
-        return std::nullopt;
+        free(value);
+        return nullopt;
     }
-    std::string result(value);
-    std::free(value);
+    string result(value);
+    free(value);
     if (result.empty()) {
-        return std::nullopt;
+        return nullopt;
     }
     return result;
 #else
-    const char* value = std::getenv(owned_name.c_str());
+    const char* value = getenv(owned_name.c_str());
     if (value == nullptr || value[0] == '\0') {
-        return std::nullopt;
+        return nullopt;
     }
-    return std::string(value);
+    return string(value);
 #endif
 }
 
-void require_object(const JsonValue& value, std::string_view description) {
+void require_object(const JsonValue& value, string_view description) {
     if (!value.is_object()) {
-        throw ConfigurationError(std::string(description) + " must be a JSON object");
+        throw ConfigurationError(string(description) + " must be a JSON object");
     }
 }
 
 }  // namespace
 
-ModelDescriptor make_model_descriptor(Provider provider, std::string model_id) {
+ModelDescriptor make_model_descriptor(Provider provider, string model_id) {
     if (model_id.empty()) {
         throw ConfigurationError("model id cannot be empty");
     }
@@ -198,26 +199,26 @@ void validate_provider(const ModelDescriptor& model, Provider expected) {
     if (model.provider != expected) {
         throw ConfigurationError(
             "model descriptor provider does not match client protocol: expected " +
-            std::string(to_string(expected)) + ", got " + std::string(to_string(model.provider)));
+            string(to_string(expected)) + ", got " + string(to_string(model.provider)));
     }
     if (model.id.empty()) {
         throw ConfigurationError("model id cannot be empty");
     }
 }
 
-std::shared_ptr<HttpTransport> resolve_transport(const ClientOptions& options) {
+shared_ptr<HttpTransport> resolve_transport(const ClientOptions& options) {
     if (options.transport) {
         return options.transport;
     }
     return make_default_http_transport();
 }
 
-std::string resolve_required_credential(const std::optional<std::string>& explicit_value,
-                                        std::initializer_list<std::string_view> environment_names,
-                                        std::string_view provider_name) {
+string resolve_required_credential(const optional<string>& explicit_value,
+                                        initializer_list<string_view> environment_names,
+                                        string_view provider_name) {
     if (explicit_value.has_value()) {
         if (explicit_value->empty()) {
-            throw ConfigurationError(std::string(provider_name) + " API key cannot be empty");
+            throw ConfigurationError(string(provider_name) + " API key cannot be empty");
         }
         return *explicit_value;
     }
@@ -228,7 +229,7 @@ std::string resolve_required_credential(const std::optional<std::string>& explic
         }
     }
 
-    std::string message(provider_name);
+    string message(provider_name);
     message += " API key is missing";
     if (!environment_names.size()) {
         throw ConfigurationError(message);
@@ -239,15 +240,15 @@ std::string resolve_required_credential(const std::optional<std::string>& explic
         if (!first) {
             message += " or ";
         }
-        message += std::string(name);
+        message += string(name);
         first = false;
     }
     throw ConfigurationError(message);
 }
 
-std::optional<std::string> resolve_optional_credential(
-    const std::optional<std::string>& explicit_value,
-    const std::optional<std::string>& environment_name) {
+optional<string> resolve_optional_credential(
+    const optional<string>& explicit_value,
+    const optional<string>& environment_name) {
     if (explicit_value.has_value()) {
         if (explicit_value->empty()) {
             throw ConfigurationError("API key cannot be empty");
@@ -255,7 +256,7 @@ std::optional<std::string> resolve_optional_credential(
         return explicit_value;
     }
     if (!environment_name.has_value()) {
-        return std::nullopt;
+        return nullopt;
     }
     if (environment_name->empty()) {
         throw ConfigurationError("API key environment variable name cannot be empty");
@@ -267,7 +268,7 @@ std::optional<std::string> resolve_optional_credential(
     return value;
 }
 
-std::string join_url(std::string base_url, std::string_view path) {
+string join_url(string base_url, string_view path) {
     if (base_url.empty()) {
         throw ConfigurationError("provider base URL cannot be empty");
     }
@@ -284,12 +285,12 @@ std::string join_url(std::string base_url, std::string_view path) {
     return base_url;
 }
 
-void set_header(std::vector<HttpHeader>& headers,
-                std::string name,
-                std::string value,
+void set_header(vector<HttpHeader>& headers,
+                string name,
+                string value,
                 bool sensitive) {
     const auto iterator =
-        std::find_if(headers.begin(), headers.end(), [&name](const HttpHeader& header) {
+        find_if(headers.begin(), headers.end(), [&name](const HttpHeader& header) {
             return ascii_equal_case_insensitive(header.name, name);
         });
     if (iterator == headers.end()) {
@@ -302,8 +303,8 @@ void set_header(std::vector<HttpHeader>& headers,
     iterator->sensitive = sensitive;
 }
 
-void apply_extra_headers(std::vector<HttpHeader>& headers,
-    const std::vector<HttpHeader>& extra_headers) {
+void apply_extra_headers(vector<HttpHeader>& headers,
+    const vector<HttpHeader>& extra_headers) {
     for (const auto& header : extra_headers) {
         set_header(
             headers, header.name, header.value, header.sensitive);
@@ -311,8 +312,8 @@ void apply_extra_headers(std::vector<HttpHeader>& headers,
 }
 
 SensitiveValues collect_sensitive_values(
-    const std::vector<HttpHeader>& headers,
-    std::initializer_list<std::string_view> configured_secrets) {
+    const vector<HttpHeader>& headers,
+    initializer_list<string_view> configured_secrets) {
     SensitiveValues result;
     for (const auto secret : configured_secrets) {
         append_unique_secret(result, secret);
@@ -328,13 +329,13 @@ SensitiveValues collect_sensitive_values(
         }
         // An error service might echo either "Bearer token" or only "token".
         const auto separator = header.value.find_first_of(" \t");
-        if (separator == std::string::npos) {
+        if (separator == string::npos) {
             continue;
         }
         const auto token_begin = header.value.find_first_not_of(" \t", separator);
-        if (token_begin != std::string::npos) {
+        if (token_begin != string::npos) {
             append_unique_secret(
-                result, std::string_view(header.value).substr(token_begin));
+                result, string_view(header.value).substr(token_begin));
         }
     }
     return result;
@@ -373,17 +374,17 @@ void throw_redacted_provider_error(
         redact_sensitive_values(error.request_id(), sensitive_values));
 }
 
-std::string base64_encode(const std::vector<std::uint8_t>& bytes) {
+string base64_encode(const vector<uint8_t>& bytes) {
     static constexpr char alphabet[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string encoded;
+    string encoded;
     encoded.reserve(((bytes.size() + 2U) / 3U) * 4U);
 
-    std::size_t index = 0;
+    size_t index = 0;
     while (index + 2U < bytes.size()) {
-        const auto value = (static_cast<std::uint32_t>(bytes[index]) << 16U) |
-                           (static_cast<std::uint32_t>(bytes[index + 1U]) << 8U) |
-                           static_cast<std::uint32_t>(bytes[index + 2U]);
+        const auto value = (static_cast<uint32_t>(bytes[index]) << 16U) |
+                           (static_cast<uint32_t>(bytes[index + 1U]) << 8U) |
+                           static_cast<uint32_t>(bytes[index + 2U]);
         encoded.push_back(alphabet[(value >> 18U) & 0x3FU]);
         encoded.push_back(alphabet[(value >> 12U) & 0x3FU]);
         encoded.push_back(alphabet[(value >> 6U) & 0x3FU]);
@@ -393,13 +394,13 @@ std::string base64_encode(const std::vector<std::uint8_t>& bytes) {
 
     const auto remaining = bytes.size() - index;
     if (remaining == 1U) {
-        const auto value = static_cast<std::uint32_t>(bytes[index]) << 16U;
+        const auto value = static_cast<uint32_t>(bytes[index]) << 16U;
         encoded.push_back(alphabet[(value >> 18U) & 0x3FU]);
         encoded.push_back(alphabet[(value >> 12U) & 0x3FU]);
         encoded.append("==");
     } else if (remaining == 2U) {
-        const auto value = (static_cast<std::uint32_t>(bytes[index]) << 16U) |
-                           (static_cast<std::uint32_t>(bytes[index + 1U]) << 8U);
+        const auto value = (static_cast<uint32_t>(bytes[index]) << 16U) |
+                           (static_cast<uint32_t>(bytes[index + 1U]) << 8U);
         encoded.push_back(alphabet[(value >> 18U) & 0x3FU]);
         encoded.push_back(alphabet[(value >> 12U) & 0x3FU]);
         encoded.push_back(alphabet[(value >> 6U) & 0x3FU]);
@@ -408,9 +409,9 @@ std::string base64_encode(const std::vector<std::uint8_t>& bytes) {
     return encoded;
 }
 
-std::optional<std::vector<std::uint8_t>>
-base64_decode(std::string_view encoded) {
-    std::string compact;
+optional<vector<uint8_t>>
+base64_decode(string_view encoded) {
+    string compact;
     compact.reserve(encoded.size());
     for (const char character : encoded) {
         const bool ascii_whitespace =
@@ -421,7 +422,7 @@ base64_decode(std::string_view encoded) {
         }
     }
     if (compact.empty() || compact.size() % 4U != 0U) {
-        return std::nullopt;
+        return nullopt;
     }
 
     const auto decode_character = [](char character) -> int {
@@ -443,9 +444,9 @@ base64_decode(std::string_view encoded) {
         return -1;
     };
 
-    std::vector<std::uint8_t> decoded;
+    vector<uint8_t> decoded;
     decoded.reserve((compact.size() / 4U) * 3U);
-    for (std::size_t index = 0; index < compact.size(); index += 4U) {
+    for (size_t index = 0; index < compact.size(); index += 4U) {
         const int first = decode_character(compact[index]);
         const int second = decode_character(compact[index + 1U]);
         const bool third_padding = compact[index + 2U] == '=';
@@ -461,41 +462,41 @@ base64_decode(std::string_view encoded) {
             ((third_padding || fourth_padding) && !last_group) ||
             (third_padding && (second & 0x0F) != 0) ||
             (fourth_padding && !third_padding && (third & 0x03) != 0)) {
-            return std::nullopt;
+            return nullopt;
         }
 
-        decoded.push_back(static_cast<std::uint8_t>(
+        decoded.push_back(static_cast<uint8_t>(
             (first << 2) | (second >> 4)));
         if (!third_padding) {
-            decoded.push_back(static_cast<std::uint8_t>(
+            decoded.push_back(static_cast<uint8_t>(
                 ((second & 0x0F) << 4) | (third >> 2)));
         }
         if (!fourth_padding) {
-            decoded.push_back(static_cast<std::uint8_t>(
+            decoded.push_back(static_cast<uint8_t>(
                 ((third & 0x03) << 6) | fourth));
         }
     }
     return decoded;
 }
 
-std::string data_url(const Content& content) {
-    const std::string media_type =
+string data_url(const Content& content) {
+    const string media_type =
         content.media_type().empty() ? "application/octet-stream" : content.media_type();
     return "data:" + media_type + ";base64," + base64_encode(content.bytes());
 }
 
-std::string chat_audio_format(const Content& content, Provider provider) {
+string chat_audio_format(const Content& content, Provider provider) {
     const auto configured_format = content.options().find("format");
     if (configured_format != content.options().end()) {
         if (!configured_format->is_string() ||
-            configured_format->get_ref<const std::string&>().empty()) {
+            configured_format->get_ref<const string&>().empty()) {
             throw ProviderError(
                 "audio format option must be a non-empty string",
                 provider,
                 0,
                 "invalid_audio_format");
         }
-        return configured_format->get<std::string>();
+        return configured_format->get<string>();
     }
 
     if (content.media_type() == "audio/mpeg" ||
@@ -524,14 +525,14 @@ JsonValue merged_provider_options(const JsonValue& model_options,
 }
 
 JsonValue parse_response_json(const HttpResponse& response, Provider provider,
-                              std::string_view request_id) {
+                              string_view request_id) {
     // Example: {"id":"r1"} becomes an object available to the provider
     // adapter; "<html>" becomes ProviderError{code="malformed_json"}.
     // https://json.nlohmann.me/api/basic_json/parse/
     JsonValue parsed = JsonValue::parse(response.body, nullptr, false);
     if (parsed.is_discarded() || !parsed.is_object()) {
         throw ProviderError("provider returned malformed JSON", provider, response.status,
-                            "malformed_json", std::string(request_id));
+                            "malformed_json", string(request_id));
     }
     return parsed;
 }
@@ -540,8 +541,8 @@ bool successful_status(int status) noexcept {
     return status >= 200 && status < 300;
 }
 
-std::string response_request_id(const HttpResponse& response,
-                                std::initializer_list<std::string_view> header_names) {
+string response_request_id(const HttpResponse& response,
+                                initializer_list<string_view> header_names) {
     for (const auto header_name : header_names) {
         if (const auto value = response.header(header_name)) {
             return *value;
@@ -550,41 +551,41 @@ std::string response_request_id(const HttpResponse& response,
     return {};
 }
 
-std::string string_field(const JsonValue& object, std::string_view key) {
+string string_field(const JsonValue& object, string_view key) {
     if (!object.is_object()) {
         return {};
     }
-    const auto iterator = object.find(std::string(key));
+    const auto iterator = object.find(string(key));
     if (iterator == object.end() || !iterator->is_string()) {
         return {};
     }
-    return iterator->get<std::string>();
+    return iterator->get<string>();
 }
 
-std::optional<std::size_t> size_field(const JsonValue& object, std::string_view key) {
+optional<size_t> size_field(const JsonValue& object, string_view key) {
     if (!object.is_object()) {
-        return std::nullopt;
+        return nullopt;
     }
-    const auto iterator = object.find(std::string(key));
+    const auto iterator = object.find(string(key));
     if (iterator == object.end()) {
-        return std::nullopt;
+        return nullopt;
     }
     if (iterator->is_number_unsigned()) {
-        const auto value = iterator->get<std::uint64_t>();
-        if (value <= std::numeric_limits<std::size_t>::max()) {
-            return static_cast<std::size_t>(value);
+        const auto value = iterator->get<uint64_t>();
+        if (value <= numeric_limits<size_t>::max()) {
+            return static_cast<size_t>(value);
         }
     } else if (iterator->is_number_integer()) {
-        const auto value = iterator->get<std::int64_t>();
+        const auto value = iterator->get<int64_t>();
         if (value >= 0 &&
-            static_cast<std::uint64_t>(value) <= std::numeric_limits<std::size_t>::max()) {
-            return static_cast<std::size_t>(value);
+            static_cast<uint64_t>(value) <= numeric_limits<size_t>::max()) {
+            return static_cast<size_t>(value);
         }
     }
-    return std::nullopt;
+    return nullopt;
 }
 
-JsonValue parse_tool_arguments(std::string raw, bool& valid) {
+JsonValue parse_tool_arguments(string raw, bool& valid) {
     // Example: "{\"city\":\"Paris\"}" becomes {"city":"Paris"} with
     // valid=true; "{broken" becomes {} with valid=false so AIClient can return
     // a deterministic tool error without invoking application code.
@@ -596,8 +597,8 @@ JsonValue parse_tool_arguments(std::string raw, bool& valid) {
     return parsed;
 }
 
-void throw_provider_error(Provider provider, const HttpResponse& response, std::string message,
-                          std::string code, std::string request_id) {
+void throw_provider_error(Provider provider, const HttpResponse& response, string message,
+                          string code, string request_id) {
     if (message.empty()) {
         message = "provider request failed with HTTP status " + std::to_string(response.status);
     }
@@ -607,7 +608,7 @@ void throw_provider_error(Provider provider, const HttpResponse& response, std::
 
 void throw_unsupported_content(Provider provider, const Content& content) {
     throw ProviderError("content type/source is not supported by " +
-                            std::string(to_string(provider)) +
+                            string(to_string(provider)) +
                             ": type=" + std::to_string(static_cast<int>(content.type())) +
                             ", source=" + std::to_string(static_cast<int>(content.source())),
                         provider, 0, "unsupported_content");

@@ -6,13 +6,14 @@
 #include <iostream>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Multimodal input using a real OpenAI-compatible server\n"
         << "Usage: neuralplus_openai_compatible_multimodal [options]\n"
         << "  --base-url URL      Server root, default http://localhost:8000/v1\n"
@@ -48,7 +49,7 @@ int main(int argc, const char* const* argv) {
         if (!arguments.has("--image") &&
             !arguments.has("--audio") &&
             !arguments.has("--file")) {
-            throw std::invalid_argument(
+            throw invalid_argument(
                 "provide --image, --audio, or --file PATH");
         }
 
@@ -68,17 +69,17 @@ int main(int argc, const char* const* argv) {
         contents.push_back(Content::text(arguments.value_or(
             "--prompt", "Describe and summarize the supplied content.")));
         if (arguments.has("--image")) {
-            const std::string path = arguments.require("--image");
+            const string path = arguments.require("--image");
             contents.push_back(
                 Content::image_bytes(read_bytes(path), media_type(path)));
         }
         if (arguments.has("--audio")) {
-            const std::string path = arguments.require("--audio");
+            const string path = arguments.require("--audio");
             contents.push_back(
                 Content::audio_bytes(read_bytes(path), media_type(path)));
         }
         if (arguments.has("--file")) {
-            const std::string path = arguments.require("--file");
+            const string path = arguments.require("--file");
             contents.push_back(Content::file_bytes(
                 read_bytes(path), media_type(path), filename(path)));
         }
@@ -86,9 +87,9 @@ int main(int argc, const char* const* argv) {
         auto client = make_client(std::move(config));
         const AIResponse response =
             client->generate(Message::user(std::move(contents)));
-        std::cout << response.message.text() << '\n';
+        cout << response.message.text() << '\n';
         return 0;
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

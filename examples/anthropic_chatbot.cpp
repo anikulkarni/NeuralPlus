@@ -6,13 +6,15 @@
 #include <iostream>
 #include <utility>
 
+using namespace neuralplus::models::anthropic;
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Anthropic chatbot using the real Messages API\n"
         << "Usage: neuralplus_anthropic_chatbot [options]\n"
         << "  --api-key KEY   Override ANTHROPIC_API_KEY\n"
@@ -38,7 +40,7 @@ int main(int argc, const char* const* argv) {
         AnthropicConfig config =
             arguments.has("--model")
                 ? AnthropicConfig(arguments.require("--model"))
-                : models::anthropic::claude_sonnet_5();
+                : claude_sonnet_5();
         if (arguments.has("--model")) {
             config.model.capabilities = ModelCapabilities{};
             config.model.capabilities.text_input = true;
@@ -53,7 +55,7 @@ int main(int argc, const char* const* argv) {
         Session session(std::move(options));
         return run_chatbot(
             *client, session, arguments.optional("--prompt"));
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

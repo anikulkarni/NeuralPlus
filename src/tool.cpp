@@ -6,11 +6,12 @@
 #include <stdexcept>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 
 namespace {
 
-bool is_portable_tool_name(const std::string& name) {
+bool is_portable_tool_name(const string& name) {
     if (name.empty() || name.size() > 64) {
         return false;
     }
@@ -28,12 +29,12 @@ bool is_portable_tool_name(const std::string& name) {
 
 void validate_required(const JsonValue& required) {
     if (!required.is_array()) {
-        throw std::invalid_argument(
+        throw invalid_argument(
             "tool input_schema.required must be a JSON array");
     }
     for (const JsonValue& name : required) {
-        if (!name.is_string() || name.get_ref<const std::string&>().empty()) {
-            throw std::invalid_argument(
+        if (!name.is_string() || name.get_ref<const string&>().empty()) {
+            throw invalid_argument(
                 "tool input_schema.required entries must be non-empty strings");
         }
     }
@@ -41,11 +42,11 @@ void validate_required(const JsonValue& required) {
 
 void validate_tool_spec(const ToolSpec& spec) {
     if (!is_portable_tool_name(spec.name)) {
-        throw std::invalid_argument(
+        throw invalid_argument(
             "tool name must contain 1-64 ASCII letters, digits, '_' or '-'");
     }
     if (spec.description.empty()) {
-        throw std::invalid_argument("tool description must not be empty");
+        throw invalid_argument("tool description must not be empty");
     }
 
     // nlohmann::json intentionally provides JSON values, not a full JSON
@@ -53,24 +54,24 @@ void validate_tool_spec(const ToolSpec& spec) {
     // lookup/type API and leave advanced draft keywords to provider validators:
     // https://json.nlohmann.me/features/element_access/
     if (!spec.input_schema.is_object()) {
-        throw std::invalid_argument("tool input_schema must be a JSON object");
+        throw invalid_argument("tool input_schema must be a JSON object");
     }
     if (!spec.provider_options.is_object()) {
-        throw std::invalid_argument(
+        throw invalid_argument(
             "tool provider_options must be a JSON object");
     }
 
     const auto type = spec.input_schema.find("type");
     if (type == spec.input_schema.end() ||
         !type->is_string() ||
-        type->get<std::string>() != "object") {
-        throw std::invalid_argument(
+        type->get<string>() != "object") {
+        throw invalid_argument(
             "tool input_schema root type must be 'object'");
     }
 
     const auto properties = spec.input_schema.find("properties");
     if (properties != spec.input_schema.end() && !properties->is_object()) {
-        throw std::invalid_argument(
+        throw invalid_argument(
             "tool input_schema.properties must be a JSON object");
     }
 
@@ -82,24 +83,24 @@ void validate_tool_spec(const ToolSpec& spec) {
 
 }  // namespace
 
-ToolContext::ToolContext(std::string session_id,
-                         std::string run_id,
-                         std::string call_id,
+ToolContext::ToolContext(string session_id,
+                         string run_id,
+                         string call_id,
                          SessionState& state)
     : session_id_(std::move(session_id)),
       run_id_(std::move(run_id)),
       call_id_(std::move(call_id)),
       state_(&state) {}
 
-const std::string& ToolContext::session_id() const noexcept {
+const string& ToolContext::session_id() const noexcept {
     return session_id_;
 }
 
-const std::string& ToolContext::run_id() const noexcept {
+const string& ToolContext::run_id() const noexcept {
     return run_id_;
 }
 
-const std::string& ToolContext::call_id() const noexcept {
+const string& ToolContext::call_id() const noexcept {
     return call_id_;
 }
 
@@ -107,7 +108,7 @@ SessionState& ToolContext::state() const noexcept {
     return *state_;
 }
 
-ToolOutput ToolOutput::text(std::string value) {
+ToolOutput ToolOutput::text(string value) {
     ToolOutput output;
     output.contents.push_back(Content::text(std::move(value)));
     return output;
@@ -117,7 +118,7 @@ ToolOutput ToolOutput::json(JsonValue value) {
     return text(value.dump());
 }
 
-ToolOutput ToolOutput::error(std::string value) {
+ToolOutput ToolOutput::error(string value) {
     ToolOutput output = text(std::move(value));
     output.is_error = true;
     return output;
@@ -129,7 +130,7 @@ FunctionTool::FunctionTool(ToolSpec spec, Function function)
     : spec_(std::move(spec)), function_(std::move(function)) {
     validate_tool_spec(spec_);
     if (!function_) {
-        throw std::invalid_argument("tool function must not be empty");
+        throw invalid_argument("tool function must not be empty");
     }
 }
 
@@ -142,7 +143,7 @@ const ToolSpec& FunctionTool::spec() const noexcept {
 ToolOutput FunctionTool::invoke(ToolContext& context,
                                 const JsonValue& arguments) {
     if (!arguments.is_object()) {
-        throw std::invalid_argument("tool arguments must be a JSON object");
+        throw invalid_argument("tool arguments must be a JSON object");
     }
     return function_(context, arguments);
 }

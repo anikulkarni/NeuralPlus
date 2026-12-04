@@ -8,21 +8,22 @@
 #include <stdexcept>
 #include <string>
 
+using namespace std;
 using namespace neuralplus_examples;
 
 namespace {
 
-void require(bool condition, const std::string& message) {
+void require(bool condition, const string& message) {
     if (!condition) {
-        throw std::runtime_error(message);
+        throw runtime_error(message);
     }
 }
 
-void require_rejected(const std::string& url) {
+void require_rejected(const string& url) {
     bool rejected = false;
     try {
         require_secure_base_url(url);
-    } catch (const std::invalid_argument&) {
+    } catch (const invalid_argument&) {
         rejected = true;
     }
     require(rejected, "unsafe base URL was accepted: " + url);
@@ -57,7 +58,7 @@ void test_arguments() {
     bool typo_rejected = false;
     try {
         (void)Arguments(3, typo, {"--prompt"});
-    } catch (const std::invalid_argument&) {
+    } catch (const invalid_argument&) {
         typo_rejected = true;
     }
     require(typo_rejected, "unknown option is rejected");
@@ -67,7 +68,7 @@ void test_arguments() {
     bool duplicate_rejected = false;
     try {
         (void)Arguments(5, duplicate, {"--prompt"});
-    } catch (const std::invalid_argument&) {
+    } catch (const invalid_argument&) {
         duplicate_rejected = true;
     }
     require(duplicate_rejected, "duplicate option is rejected");
@@ -79,10 +80,10 @@ int main() {
     try {
         test_secure_base_urls();
         test_arguments();
-        std::cout << "example support tests passed\n";
+        cout << "example support tests passed\n";
         return EXIT_SUCCESS;
-    } catch (const std::exception& error) {
-        std::cerr << "example support test failure: "
+    } catch (const exception& error) {
+        cerr << "example support test failure: "
                   << error.what() << '\n';
         return EXIT_FAILURE;
     }

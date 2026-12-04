@@ -7,6 +7,8 @@
 
 #include "../provider_common.hpp"
 
+using namespace neuralplus::provider_detail;
+using namespace std;
 using namespace neuralplus;
 
 namespace {
@@ -14,7 +16,7 @@ namespace {
 [[nodiscard]] bool has_native_gemini_content(const Message& message) {
     const auto& metadata = message.provider_metadata();
     return metadata.is_object() &&
-           provider_detail::string_field(metadata, "provider") == "gemini" &&
+           string_field(metadata, "provider") == "gemini" &&
            metadata.contains("content") && metadata["content"].is_object();
 }
 
@@ -30,7 +32,7 @@ namespace {
             JsonValue inline_data{
                 {"mimeType", content.media_type()},
                 {"data",
-                 provider_detail::base64_encode(content.bytes())},
+                 base64_encode(content.bytes())},
             };
             return JsonValue{
                 {"inlineData",
@@ -40,9 +42,9 @@ namespace {
             // https://ai.google.dev/api/files
             // fileData.fileUri identifies a Gemini-uploaded/Google file; the
             // generateContent endpoint does not fetch arbitrary web media.
-            static constexpr std::string_view gemini_file_prefix{
+            static constexpr string_view gemini_file_prefix{
                 "https://generativelanguage.googleapis.com/"};
-            static constexpr std::string_view google_storage_prefix{"gs://"};
+            static constexpr string_view google_storage_prefix{"gs://"};
             const bool is_gemini_file =
                 content.url().compare(0, gemini_file_prefix.size(), gemini_file_prefix.data(),
                                       gemini_file_prefix.size()) == 0;
@@ -61,7 +63,7 @@ namespace {
             }
             return JsonValue{{"fileData", std::move(file_data)}};
         }
-        provider_detail::throw_unsupported_content(Provider::gemini, content);
+        throw_unsupported_content(Provider::gemini, content);
     }
 
     if (content.type() == ContentType::extension &&
@@ -69,7 +71,7 @@ namespace {
         return content.provider_data();
     }
 
-    provider_detail::throw_unsupported_content(Provider::gemini, content);
+    throw_unsupported_content(Provider::gemini, content);
 }
 
 [[nodiscard]] JsonValue gemini_parts(const Message& message) {
@@ -80,9 +82,9 @@ namespace {
     return parts;
 }
 
-void append_gemini_turn(JsonValue& contents, std::string_view role, JsonValue parts) {
+void append_gemini_turn(JsonValue& contents, string_view role, JsonValue parts) {
     if (!contents.empty() && contents.back().is_object() &&
-        provider_detail::string_field(contents.back(), "role") == role &&
+        string_field(contents.back(), "role") == role &&
         contents.back().contains("parts") && contents.back()["parts"].is_array()) {
         for (auto& part : parts) {
             contents.back()["parts"].push_back(std::move(part));
@@ -123,7 +125,7 @@ void append_gemini_turn(JsonValue& contents, std::string_view role, JsonValue pa
             JsonValue inline_data{
                 {"mimeType", content.media_type()},
                 {"data",
-                 provider_detail::base64_encode(content.bytes())},
+                 base64_encode(content.bytes())},
             };
             parts.push_back(
                 JsonValue{{"inlineData", std::move(inline_data)}});
@@ -135,7 +137,7 @@ void append_gemini_turn(JsonValue& contents, std::string_view role, JsonValue pa
             parts.push_back(content.provider_data());
             continue;
         }
-        provider_detail::throw_unsupported_content(
+        throw_unsupported_content(
             Provider::gemini, content);
     }
     return parts;
@@ -148,7 +150,7 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
 
     if (message.role() == Role::assistant && has_native_gemini_content(message)) {
         const JsonValue& native = message.provider_metadata()["content"];
-        const auto role = provider_detail::string_field(native, "role");
+        const auto role = string_field(native, "role");
         const auto parts = native.find("parts");
         if (parts != native.end() && parts->is_array()) {
             append_gemini_turn(contents, role.empty() ? "model" : role, *parts);
@@ -164,7 +166,7 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
             metadata.is_object() &&
             metadata.contains("functionCall") &&
             metadata["functionCall"].is_object() &&
-            !provider_detail::string_field(
+            !string_field(
                  metadata["functionCall"], "id")
                  .empty();
         if (provider_supplied_id) {
@@ -200,8 +202,8 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
     append_gemini_turn(contents, "user", std::move(parts));
 }
 
-[[nodiscard]] std::string gemini_system_instruction(const AIRequest& request) {
-    std::string system = request.system_message.value_or("");
+[[nodiscard]] string gemini_system_instruction(const AIRequest& request) {
+    string system = request.system_message.value_or("");
     for (const auto& message : request.messages) {
         if (message.role() != Role::system || message.text().empty()) {
             continue;
@@ -215,7 +217,7 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
 }
 
 [[nodiscard]] JsonValue make_gemini_request(const GeminiConfig& config, const AIRequest& request) {
-    JsonValue body = provider_detail::merged_provider_options(config.model.provider_options,
+    JsonValue body = merged_provider_options(config.model.provider_options,
                                                               request.options.provider_options);
 
     JsonValue contents = JsonValue::array();
@@ -269,13 +271,13 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
     return body;
 }
 
-[[nodiscard]] std::string gemini_model_path(std::string model_id) {
-    static constexpr std::string_view prefix{"models/"};
+[[nodiscard]] string gemini_model_path(string model_id) {
+    static constexpr string_view prefix{"models/"};
     if (model_id.compare(0, prefix.size(), prefix.data(), prefix.size()) == 0) {
         model_id.erase(0, prefix.size());
     }
     const bool valid =
-        !model_id.empty() && std::all_of(model_id.begin(), model_id.end(), [](char character) {
+        !model_id.empty() && all_of(model_id.begin(), model_id.end(), [](char character) {
             const auto value = static_cast<unsigned char>(character);
             const bool ascii_alphanumeric =
                 (value >= static_cast<unsigned char>('A') &&
@@ -293,22 +295,22 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
     return "/models/" + model_id + ":generateContent";
 }
 
-[[noreturn]] void throw_gemini_http_error(const HttpResponse& response, std::string request_id) {
+[[noreturn]] void throw_gemini_http_error(const HttpResponse& response, string request_id) {
     const JsonValue parsed = JsonValue::parse(response.body, nullptr, false);
-    std::string message;
-    std::string code;
+    string message;
+    string code;
     if (!parsed.is_discarded() && parsed.is_object()) {
         const auto error = parsed.find("error");
         if (error != parsed.end() && error->is_object()) {
-            message = provider_detail::string_field(*error, "message");
-            code = provider_detail::string_field(*error, "status");
+            message = string_field(*error, "message");
+            code = string_field(*error, "status");
         }
     }
-    provider_detail::throw_provider_error(Provider::gemini, response, std::move(message),
+    throw_provider_error(Provider::gemini, response, std::move(message),
                                           std::move(code), std::move(request_id));
 }
 
-[[nodiscard]] FinishReason gemini_finish_reason(std::string_view reason, bool has_tool_calls,
+[[nodiscard]] FinishReason gemini_finish_reason(string_view reason, bool has_tool_calls,
                                                 bool prompt_blocked) {
     if (has_tool_calls) {
         return FinishReason::tool_calls;
@@ -338,20 +340,20 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
 
 [[nodiscard]] AIResponse parse_gemini_response(
     const HttpResponse& response, const AIRequest& request) {
-    std::string request_id = provider_detail::response_request_id(response, {"x-request-id"});
-    if (!provider_detail::successful_status(response.status)) {
+    string request_id = response_request_id(response, {"x-request-id"});
+    if (!successful_status(response.status)) {
         throw_gemini_http_error(response, std::move(request_id));
     }
 
     const JsonValue body =
-        provider_detail::parse_response_json(response, Provider::gemini, request_id);
+        parse_response_json(response, Provider::gemini, request_id);
     if (request_id.empty()) {
-        request_id = provider_detail::string_field(body, "responseId");
+        request_id = string_field(body, "responseId");
     }
     bool prompt_blocked = false;
     const auto feedback = body.find("promptFeedback");
     if (feedback != body.end() && feedback->is_object()) {
-        prompt_blocked = !provider_detail::string_field(*feedback, "blockReason").empty();
+        prompt_blocked = !string_field(*feedback, "blockReason").empty();
     }
 
     JsonValue candidate = JsonValue::object();
@@ -380,8 +382,8 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
 
     JsonValue native_content = JsonValue::object();
     const auto candidate_content = candidate.find("content");
-    const std::string candidate_finish_reason =
-        provider_detail::string_field(candidate, "finishReason");
+    const string candidate_finish_reason =
+        string_field(candidate, "finishReason");
     if (candidate_content != candidate.end() && !candidate_content->is_object()) {
         throw ProviderError(
             "Gemini response candidate has invalid content",
@@ -414,14 +416,14 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
             request_id);
     }
 
-    std::vector<Content> contents;
-    std::vector<ToolCall> calls;
+    vector<Content> contents;
+    vector<ToolCall> calls;
 
     // https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures
     // {"functionCall":{"name":"f","args":{"x":1}},"thoughtSignature":"..."}
     // becomes a ToolCall, while the unmodified Part stays on Message so the
     // encrypted thoughtSignature is replayed on the next generateContent call.
-    std::size_t call_index = 0;
+    size_t call_index = 0;
     for (const auto& part : parts) {
         if (!part.is_object()) {
             throw ProviderError(
@@ -471,7 +473,7 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
                     "malformed_response",
                     request_id);
             }
-            for (const std::string_view field :
+            for (const string_view field :
                  {"mimeType", "data", "displayName"}) {
                 const auto value = inline_data->find(field);
                 if (value != inline_data->end() && !value->is_string()) {
@@ -495,7 +497,7 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
                     "malformed_response",
                     request_id);
             }
-            for (const std::string_view field :
+            for (const string_view field :
                  {"mimeType", "fileUri", "displayName"}) {
                 const auto value = file_data->find(field);
                 if (value != file_data->end() && !value->is_string()) {
@@ -524,7 +526,7 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
             const auto arguments = function_call->find("args");
             if ((id != function_call->end() && !id->is_string()) ||
                 name == function_call->end() || !name->is_string() ||
-                name->get_ref<const std::string&>().empty() ||
+                name->get_ref<const string&>().empty() ||
                 (arguments != function_call->end() &&
                  !arguments->is_object())) {
                 throw ProviderError(
@@ -537,8 +539,8 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
             }
         }
 
-        std::size_t payload_fields = 0;
-        for (const std::string_view field :
+        size_t payload_fields = 0;
+        for (const string_view field :
              {"text",
               "inlineData",
               "fileData",
@@ -571,16 +573,16 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
             continue;
         }
         if (text != part.end()) {
-            contents.push_back(Content::text(text->get<std::string>()));
+            contents.push_back(Content::text(text->get<string>()));
             continue;
         }
         if (inline_data != part.end()) {
-            const std::string media_type =
-                provider_detail::string_field(*inline_data, "mimeType");
-            const std::string encoded =
-                provider_detail::string_field(*inline_data, "data");
+            const string media_type =
+                string_field(*inline_data, "mimeType");
+            const string encoded =
+                string_field(*inline_data, "data");
             const auto decoded =
-                provider_detail::base64_decode(encoded);
+                base64_decode(encoded);
             if (media_type.empty() || !decoded.has_value() ||
                 decoded->empty()) {
                 throw ProviderError(
@@ -600,16 +602,16 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
                 contents.push_back(Content::file_bytes(
                     *decoded,
                     media_type,
-                    provider_detail::string_field(
+                    string_field(
                         *inline_data, "displayName")));
             }
             continue;
         }
         if (file_data != part.end()) {
-            const std::string media_type =
-                provider_detail::string_field(*file_data, "mimeType");
-            const std::string uri =
-                provider_detail::string_field(*file_data, "fileUri");
+            const string media_type =
+                string_field(*file_data, "mimeType");
+            const string uri =
+                string_field(*file_data, "fileUri");
             if (uri.empty()) {
                 throw ProviderError(
                     "Gemini returned file data without a URI",
@@ -628,20 +630,20 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
                 contents.push_back(Content::file_url(
                     uri,
                     media_type,
-                    provider_detail::string_field(
+                    string_field(
                         *file_data, "displayName")));
             }
             continue;
         }
         if (function_call != part.end()) {
             ToolCall call;
-            call.id = provider_detail::string_field(*function_call, "id");
+            call.id = string_field(*function_call, "id");
             if (call.id.empty()) {
                 call.id = "gemini_call_" + request.run_id + "_" +
                           std::to_string(request.messages.size()) + "_" +
                           std::to_string(call_index);
             }
-            call.name = provider_detail::string_field(*function_call, "name");
+            call.name = string_field(*function_call, "name");
             const auto arguments = function_call->find("args");
             if (arguments == function_call->end()) {
                 call.arguments = JsonValue::object();
@@ -665,17 +667,17 @@ void append_gemini_history(JsonValue& contents, const Message& message) {
     result.finish_reason =
         gemini_finish_reason(candidate_finish_reason,
                              !result.message.tool_calls().empty(), prompt_blocked);
-    result.provider_model = provider_detail::string_field(body, "modelVersion");
+    result.provider_model = string_field(body, "modelVersion");
     result.provider_request_id = std::move(request_id);
 
     const auto usage = body.find("usageMetadata");
     if (usage != body.end() && usage->is_object()) {
-        result.usage.input_tokens = provider_detail::size_field(*usage, "promptTokenCount");
-        result.usage.output_tokens = provider_detail::size_field(*usage, "candidatesTokenCount");
-        result.usage.total_tokens = provider_detail::size_field(*usage, "totalTokenCount");
+        result.usage.input_tokens = size_field(*usage, "promptTokenCount");
+        result.usage.output_tokens = size_field(*usage, "candidatesTokenCount");
+        result.usage.total_tokens = size_field(*usage, "totalTokenCount");
         result.usage.cached_input_tokens =
-            provider_detail::size_field(*usage, "cachedContentTokenCount");
-        result.usage.reasoning_tokens = provider_detail::size_field(*usage, "thoughtsTokenCount");
+            size_field(*usage, "cachedContentTokenCount");
+        result.usage.reasoning_tokens = size_field(*usage, "thoughtsTokenCount");
     }
     result.provider_metadata = JsonValue{{"provider", "gemini"}, {"response", body}};
     return result;
@@ -688,11 +690,11 @@ class GeminiClient::Impl {
     Impl(GeminiConfig config, const ClientOptions& options)
         : config_(std::move(config)),
           endpoint_(
-              provider_detail::join_url(config_.base_url, gemini_model_path(config_.model.id))),
-          transport_(provider_detail::resolve_transport(options)),
-          api_key_(provider_detail::resolve_required_credential(
+              join_url(config_.base_url, gemini_model_path(config_.model.id))),
+          transport_(resolve_transport(options)),
+          api_key_(resolve_required_credential(
               config_.api_key, {"GEMINI_API_KEY", "GOOGLE_API_KEY"}, "Gemini")) {
-        provider_detail::validate_provider(config_.model, Provider::gemini);
+        validate_provider(config_.model, Provider::gemini);
         config_.api_key.reset();
     }
 
@@ -704,34 +706,34 @@ class GeminiClient::Impl {
             {"x-goog-api-key", api_key_},
             {"Content-Type", "application/json"},
         };
-        provider_detail::apply_extra_headers(http_request.headers, config_.extra_headers);
+        apply_extra_headers(http_request.headers, config_.extra_headers);
         http_request.body = make_gemini_request(config_, request).dump();
-        const auto sensitive_values = provider_detail::collect_sensitive_values(
+        const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {api_key_});
         try {
             HttpResponse response = transport_->send(http_request);
-            provider_detail::redact_sensitive_response(
+            redact_sensitive_response(
                 response, sensitive_values);
             return parse_gemini_response(response, request);
         } catch (const ProviderError& error) {
-            provider_detail::throw_redacted_provider_error(
+            throw_redacted_provider_error(
                 error, sensitive_values);
         }
     }
 
    private:
     GeminiConfig config_;
-    std::string endpoint_;
-    std::shared_ptr<HttpTransport> transport_;
-    std::string api_key_;
+    string endpoint_;
+    shared_ptr<HttpTransport> transport_;
+    string api_key_;
 };
 
-GeminiConfig::GeminiConfig(std::string model_id)
-    : model(provider_detail::make_model_descriptor(Provider::gemini, std::move(model_id))) {}
+GeminiConfig::GeminiConfig(string model_id)
+    : model(make_model_descriptor(Provider::gemini, std::move(model_id))) {}
 
 GeminiClient::GeminiClient(GeminiConfig config, const ClientOptions& options)
     : AIClient(config.model, options),
-      impl_(std::make_unique<Impl>(std::move(config), options)) {}
+      impl_(make_unique<Impl>(std::move(config), options)) {}
 
 GeminiClient::~GeminiClient() = default;
 
@@ -739,7 +741,7 @@ AIResponse GeminiClient::generate_once(const AIRequest& request) {
     return impl_->generate(request);
 }
 
-std::unique_ptr<AIClient> neuralplus::make_client(GeminiConfig config,
+unique_ptr<AIClient> neuralplus::make_client(GeminiConfig config,
                                                   const ClientOptions& options) {
-    return std::make_unique<GeminiClient>(std::move(config), options);
+    return make_unique<GeminiClient>(std::move(config), options);
 }

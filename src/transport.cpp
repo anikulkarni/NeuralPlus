@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <utility>
 
+using namespace std;
+using namespace std::chrono;
 using namespace neuralplus;
 
 #if defined(_WIN32) && LIBCURL_VERSION_NUM < 0x075400
@@ -89,11 +91,11 @@ struct CurlHeaders final {
     CurlHeaders& operator=(const CurlHeaders&) = delete;
 };
 
-bool ascii_iequals(std::string_view left, std::string_view right) {
+bool ascii_iequals(string_view left, string_view right) {
     if (left.size() != right.size()) {
         return false;
     }
-    for (std::size_t index = 0; index < left.size(); ++index) {
+    for (size_t index = 0; index < left.size(); ++index) {
         const auto left_character = static_cast<unsigned char>(left[index]);
         const auto right_character = static_cast<unsigned char>(right[index]);
         if (ascii_lower(left_character) != ascii_lower(right_character)) {
@@ -103,27 +105,27 @@ bool ascii_iequals(std::string_view left, std::string_view right) {
     return true;
 }
 
-bool is_loopback_http_url(std::string_view url) {
-    constexpr std::string_view prefix{"http://"};
+bool is_loopback_http_url(string_view url) {
+    constexpr string_view prefix{"http://"};
     if (url.size() < prefix.size() ||
         !ascii_iequals(url.substr(0, prefix.size()), prefix)) {
         return false;
     }
 
-    const std::size_t authority_begin = prefix.size();
-    const std::size_t authority_end =
+    const size_t authority_begin = prefix.size();
+    const size_t authority_end =
         url.find_first_of("/?#", authority_begin);
-    const std::string_view authority =
+    const string_view authority =
         url.substr(authority_begin, authority_end - authority_begin);
     if (authority.empty() ||
-        authority.find('@') != std::string_view::npos) {
+        authority.find('@') != string_view::npos) {
         return false;
     }
 
-    std::string_view host;
+    string_view host;
     if (authority.front() == '[') {
-        const std::size_t close = authority.find(']');
-        if (close == std::string_view::npos) {
+        const size_t close = authority.find(']');
+        if (close == string_view::npos) {
             return false;
         }
         host = authority.substr(1U, close - 1U);
@@ -135,25 +137,25 @@ bool is_loopback_http_url(std::string_view url) {
            host == "::1";
 }
 
-std::string trim_ascii(std::string value) {
+string trim_ascii(string value) {
     const auto is_space = [](unsigned char character) {
         return character == ' ' || character == '\t' ||
                character == '\r' || character == '\n' ||
                character == '\f' || character == '\v';
     };
-    const auto begin = std::find_if_not(value.begin(), value.end(), is_space);
-    const auto end = std::find_if_not(value.rbegin(), value.rend(), is_space).base();
+    const auto begin = find_if_not(value.begin(), value.end(), is_space);
+    const auto end = find_if_not(value.rbegin(), value.rend(), is_space).base();
     if (begin >= end) {
         return {};
     }
-    return std::string(begin, end);
+    return string(begin, end);
 }
 
-bool valid_header_name(std::string_view name) {
+bool valid_header_name(string_view name) {
     if (name.empty()) {
         return false;
     }
-    return std::all_of(
+    return all_of(
         name.begin(), name.end(), [](unsigned char character) {
             const bool ascii_alphanumeric =
                 (character >= 'A' && character <= 'Z') ||
@@ -171,22 +173,22 @@ bool valid_header_name(std::string_view name) {
         });
 }
 
-bool valid_header_value(std::string_view value) {
-    return std::all_of(
+bool valid_header_value(string_view value) {
+    return all_of(
         value.begin(), value.end(), [](unsigned char character) {
             return character == '\t' ||
                    (character >= 0x20U && character != 0x7FU);
         });
 }
 
-long milliseconds_as_long(std::chrono::milliseconds value,
+long milliseconds_as_long(milliseconds value,
                           const char* option_name) {
     if (value.count() <= 0) {
         throw ConfigurationError(
-            std::string(option_name) + " must be greater than zero");
+            string(option_name) + " must be greater than zero");
     }
-    if (value.count() > (std::numeric_limits<long>::max)()) {
-        throw ConfigurationError(std::string(option_name) + " is too large");
+    if (value.count() > (numeric_limits<long>::max)()) {
+        throw ConfigurationError(string(option_name) + " is too large");
     }
     return static_cast<long>(value.count());
 }
@@ -210,39 +212,39 @@ void set_option(CURL* handle, CURLoption option, void* value) {
 }
 
 struct BodyWriteContext {
-    std::string* body;
-    std::size_t limit;
+    string* body;
+    size_t limit;
     bool limit_exceeded{false};
     bool write_failed{false};
 };
 
 struct HeaderWriteContext {
-    std::vector<HttpHeader>* headers;
-    std::size_t limit;
-    std::size_t received{0};
+    vector<HttpHeader>* headers;
+    size_t limit;
+    size_t received{0};
     bool limit_exceeded{false};
     bool write_failed{false};
 };
 
-std::optional<std::size_t> callback_bytes(std::size_t item_size,
-                                          std::size_t item_count) {
+optional<size_t> callback_bytes(size_t item_size,
+                                          size_t item_count) {
     if (item_size != 0 &&
         item_count >
-            (std::numeric_limits<std::size_t>::max)() / item_size) {
-        return std::nullopt;
+            (numeric_limits<size_t>::max)() / item_size) {
+        return nullopt;
     }
     return item_size * item_count;
 }
 
-std::size_t write_body(char* data,
-                       std::size_t item_size,
-                       std::size_t item_count,
+size_t write_body(char* data,
+                       size_t item_size,
+                       size_t item_count,
                        void* destination) noexcept {
     auto* context = static_cast<BodyWriteContext*>(destination);
     const auto bytes = callback_bytes(item_size, item_count);
     if (!bytes.has_value() ||
         *bytes > context->limit -
-                     (std::min)(context->body->size(), context->limit)) {
+                     (min)(context->body->size(), context->limit)) {
         context->limit_exceeded = true;
         return 0;
     }
@@ -255,15 +257,15 @@ std::size_t write_body(char* data,
     return *bytes;
 }
 
-std::size_t write_header(char* data,
-                         std::size_t item_size,
-                         std::size_t item_count,
+size_t write_header(char* data,
+                         size_t item_size,
+                         size_t item_count,
                          void* destination) noexcept {
     auto* context = static_cast<HeaderWriteContext*>(destination);
     const auto bytes = callback_bytes(item_size, item_count);
     if (!bytes.has_value() ||
         *bytes > context->limit -
-                     (std::min)(context->received, context->limit)) {
+                     (min)(context->received, context->limit)) {
         context->limit_exceeded = true;
         return 0;
     }
@@ -274,9 +276,9 @@ std::size_t write_header(char* data,
         // HttpHeader{"X-Request-Id", "r1"}; "HTTP/1.1 200 OK\r\n" has no
         // colon and is intentionally skipped.
         // https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2
-        std::string line(data, *bytes);
+        string line(data, *bytes);
         const auto separator = line.find(':');
-        if (separator == std::string::npos) {
+        if (separator == string::npos) {
             return *bytes;
         }
 
@@ -308,13 +310,13 @@ const char* method_name(HttpMethod method) {
 
 }  // namespace
 
-std::optional<std::string> HttpResponse::header(std::string_view name) const {
+optional<string> HttpResponse::header(string_view name) const {
     for (const auto& item : headers) {
         if (ascii_iequals(item.name, name)) {
             return item.value;
         }
     }
-    return std::nullopt;
+    return nullopt;
 }
 
 HttpTransport::~HttpTransport() = default;
@@ -340,7 +342,7 @@ public:
 };
 
 CurlHttpTransport::CurlHttpTransport(HttpTransportOptions options)
-    : impl_(std::make_unique<Impl>(std::move(options))) {}
+    : impl_(make_unique<Impl>(std::move(options))) {}
 
 CurlHttpTransport::~CurlHttpTransport() = default;
 
@@ -416,8 +418,8 @@ HttpResponse CurlHttpTransport::send(const HttpRequest& request) {
     }
     if (request.method != HttpMethod::get) {
         if (request.body.size() >
-            static_cast<std::size_t>(
-                (std::numeric_limits<curl_off_t>::max)())) {
+            static_cast<size_t>(
+                (numeric_limits<curl_off_t>::max)())) {
             throw ConfigurationError("HTTP request body is too large");
         }
         set_option(handle.value, CURLOPT_POSTFIELDS,
@@ -434,7 +436,7 @@ HttpResponse CurlHttpTransport::send(const HttpRequest& request) {
             !valid_header_value(header.value)) {
             throw ConfigurationError("HTTP header contains invalid characters");
         }
-        const std::string serialized = header.name + ": " + header.value;
+        const string serialized = header.name + ": " + header.value;
         curl_slist* next = curl_slist_append(curl_headers.value, serialized.c_str());
         if (next == nullptr) {
             throw TransportError("libcurl could not allocate request headers");
@@ -460,7 +462,7 @@ HttpResponse CurlHttpTransport::send(const HttpRequest& request) {
         }
         // Do not include the URL, headers, body, or provider diagnostic buffer:
         // any of those can contain credentials or user content.
-        throw TransportError(std::string("HTTP request failed: ") +
+        throw TransportError(string("HTTP request failed: ") +
                              curl_easy_strerror(result));
     }
 
@@ -473,9 +475,9 @@ HttpResponse CurlHttpTransport::send(const HttpRequest& request) {
     return response;
 }
 
-std::shared_ptr<HttpTransport>
+shared_ptr<HttpTransport>
 neuralplus::make_default_http_transport(HttpTransportOptions options) {
-    return std::make_shared<CurlHttpTransport>(std::move(options));
+    return make_shared<CurlHttpTransport>(std::move(options));
 }
 
 MockHttpTransport::MockHttpTransport(Handler handler)
@@ -489,18 +491,18 @@ MockHttpTransport::~MockHttpTransport() = default;
 
 HttpResponse MockHttpTransport::send(const HttpRequest& request) {
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        lock_guard<mutex> lock(mutex_);
         requests_.push_back(request);
     }
     return handler_(request);
 }
 
-std::vector<HttpRequest> MockHttpTransport::requests() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+vector<HttpRequest> MockHttpTransport::requests() const {
+    lock_guard<mutex> lock(mutex_);
     return requests_;
 }
 
 void MockHttpTransport::clear_requests() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    lock_guard<mutex> lock(mutex_);
     requests_.clear();
 }

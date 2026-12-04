@@ -31,24 +31,27 @@
 #include <unistd.h>
 #endif
 
+using namespace std;
+using namespace std::chrono;
+using namespace std::this_thread;
 using namespace neuralplus;
 
 namespace {
 
-void require(bool condition, const std::string& message) {
+void require(bool condition, const string& message) {
     if (!condition) {
-        throw std::runtime_error(message);
+        throw runtime_error(message);
     }
 }
 
 template <typename Exception, typename Function>
-void require_throws(Function&& function, const std::string& message) {
+void require_throws(Function&& function, const string& message) {
     try {
         function();
     } catch (const Exception&) {
         return;
     }
-    throw std::runtime_error(message);
+    throw runtime_error(message);
 }
 
 ModelDescriptor test_model(bool tools = false) {
@@ -61,7 +64,7 @@ ModelDescriptor test_model(bool tools = false) {
     return model;
 }
 
-ToolSpec integer_tool_spec(std::string name) {
+ToolSpec integer_tool_spec(string name) {
     ToolSpec spec;
     spec.name = std::move(name);
     spec.description = "Processes one integer value.";
@@ -74,7 +77,7 @@ ToolSpec integer_tool_spec(std::string name) {
     return spec;
 }
 
-ToolCall call(std::string id, std::string name, JsonValue arguments) {
+ToolCall call(string id, string name, JsonValue arguments) {
     ToolCall result;
     result.id = std::move(id);
     result.name = std::move(name);
@@ -86,30 +89,30 @@ ToolCall call(std::string id, std::string name, JsonValue arguments) {
 class RecordingTracer final : public Tracer {
 public:
     void record(const TraceEvent& event) override {
-        std::lock_guard<std::mutex> lock(mutex_);
+        lock_guard<mutex> lock(mutex_);
         events_.push_back(event);
     }
 
-    std::vector<TraceEvent> events() const {
-        std::lock_guard<std::mutex> lock(mutex_);
+    vector<TraceEvent> events() const {
+        lock_guard<mutex> lock(mutex_);
         return events_;
     }
 
 private:
-    mutable std::mutex mutex_;
-    std::vector<TraceEvent> events_;
+    mutable mutex mutex_;
+    vector<TraceEvent> events_;
 };
 
 class ThrowingTracer final : public Tracer {
 public:
     void record(const TraceEvent&) override {
-        throw std::runtime_error("tracer failure");
+        throw runtime_error("tracer failure");
     }
 };
 
 class MutableSpecTool final : public Tool {
 public:
-    explicit MutableSpecTool(std::atomic<int>& invocation_count)
+    explicit MutableSpecTool(atomic<int>& invocation_count)
         : spec_(integer_tool_spec("mutable_spec")),
           invocation_count_(&invocation_count) {}
 
@@ -118,7 +121,7 @@ public:
     }
 
     ToolOutput invoke(ToolContext&, const JsonValue&) override {
-        invocation_count_->fetch_add(1, std::memory_order_relaxed);
+        invocation_count_->fetch_add(1, memory_order_relaxed);
         return ToolOutput::text("ok");
     }
 
@@ -131,20 +134,20 @@ private:
     MutableSpecTool& operator=(const MutableSpecTool&) = delete;
 
     ToolSpec spec_;
-    std::atomic<int>* invocation_count_;
+    atomic<int>* invocation_count_;
 };
 
 class ScopedTestFile final {
 public:
-    explicit ScopedTestFile(std::string path) : path_(std::move(path)) {
-        (void)std::remove(path_.c_str());
+    explicit ScopedTestFile(string path) : path_(std::move(path)) {
+        (void)remove(path_.c_str());
     }
 
     ~ScopedTestFile() {
-        (void)std::remove(path_.c_str());
+        (void)remove(path_.c_str());
     }
 
-    [[nodiscard]] const std::string& path() const noexcept {
+    [[nodiscard]] const string& path() const noexcept {
         return path_;
     }
 
@@ -152,30 +155,30 @@ private:
     ScopedTestFile(const ScopedTestFile&) = delete;
     ScopedTestFile& operator=(const ScopedTestFile&) = delete;
 
-    std::string path_;
+    string path_;
 };
 
 #if !defined(_WIN32)
-std::optional<std::string> environment_value(const std::string& name) {
-    const char* value = std::getenv(name.c_str());
-    return value == nullptr ? std::nullopt
-                            : std::optional<std::string>(value);
+optional<string> environment_value(const string& name) {
+    const char* value = getenv(name.c_str());
+    return value == nullptr ? nullopt
+                            : optional<string>(value);
 }
 
-void set_environment(const std::string& name,
-                     const std::optional<std::string>& value) {
+void set_environment(const string& name,
+                     const optional<string>& value) {
     const int result =
         value.has_value()
             ? ::setenv(name.c_str(), value->c_str(), 1)
             : ::unsetenv(name.c_str());
     if (result != 0) {
-        throw std::runtime_error("could not update test environment");
+        throw runtime_error("could not update test environment");
     }
 }
 
 class ScopedEnvironment final {
 public:
-    ScopedEnvironment(std::string name, std::string value)
+    ScopedEnvironment(string name, string value)
         : name_(std::move(name)),
           original_(environment_value(name_)) {
         set_environment(name_, std::move(value));
@@ -192,16 +195,16 @@ private:
     ScopedEnvironment(const ScopedEnvironment&) = delete;
     ScopedEnvironment& operator=(const ScopedEnvironment&) = delete;
 
-    std::string name_;
-    std::optional<std::string> original_;
+    string name_;
+    optional<string> original_;
 };
 
 class LoopbackHttpServer final {
 public:
-    explicit LoopbackHttpServer(std::vector<std::string> responses)
+    explicit LoopbackHttpServer(vector<string> responses)
         : descriptor_(::socket(AF_INET, SOCK_STREAM, 0)) {
         if (descriptor_ == -1) {
-            throw std::runtime_error("loopback server socket creation failed");
+            throw runtime_error("loopback server socket creation failed");
         }
 
         int reuse_address = 1;
@@ -217,7 +220,7 @@ public:
             ::listen(descriptor_, 16) != 0) {
             ::close(descriptor_);
             descriptor_ = -1;
-            throw std::runtime_error("loopback server bind/listen failed");
+            throw runtime_error("loopback server bind/listen failed");
         }
 
         socklen_t address_size = sizeof(address);
@@ -226,14 +229,14 @@ public:
                           &address_size) != 0) {
             ::close(descriptor_);
             descriptor_ = -1;
-            throw std::runtime_error("loopback server port lookup failed");
+            throw runtime_error("loopback server port lookup failed");
         }
         port_ = ntohs(address.sin_port);
 
         const int listener = descriptor_;
-        thread_ = std::thread(
+        thread_ = thread(
             [this, listener, responses = std::move(responses)] {
-                for (const std::string& response : responses) {
+                for (const string& response : responses) {
                     const int connection =
                         ::accept(listener, nullptr, nullptr);
                     if (connection == -1) {
@@ -244,7 +247,7 @@ public:
                     (void)::setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE,
                                        &no_sigpipe, sizeof(no_sigpipe));
 #endif
-                    std::size_t sent = 0;
+                    size_t sent = 0;
                     while (sent < response.size()) {
 #if defined(MSG_NOSIGNAL)
                         constexpr int send_flags = MSG_NOSIGNAL;
@@ -259,12 +262,12 @@ public:
                         if (result <= 0) {
                             break;
                         }
-                        sent += static_cast<std::size_t>(result);
+                        sent += static_cast<size_t>(result);
                     }
                     (void)::shutdown(connection, SHUT_RDWR);
                     (void)::close(connection);
                 }
-                completed_.store(true, std::memory_order_release);
+                completed_.store(true, memory_order_release);
             });
     }
 
@@ -278,12 +281,12 @@ public:
         }
     }
 
-    [[nodiscard]] std::string url() const {
+    [[nodiscard]] string url() const {
         return "http://127.0.0.1:" + std::to_string(port_) + "/";
     }
 
     [[nodiscard]] bool completed() const noexcept {
-        return completed_.load(std::memory_order_acquire);
+        return completed_.load(memory_order_acquire);
     }
 
 private:
@@ -291,16 +294,16 @@ private:
     LoopbackHttpServer& operator=(const LoopbackHttpServer&) = delete;
 
     int descriptor_;
-    std::uint16_t port_{0};
-    std::thread thread_;
-    std::atomic<bool> completed_{false};
+    uint16_t port_{0};
+    thread thread_;
+    atomic<bool> completed_{false};
 };
 
-std::string loopback_response(
-    const std::string& body,
-    const std::vector<std::string>& headers = {}) {
-    std::string response = "HTTP/1.1 200 OK\r\n";
-    for (const std::string& header : headers) {
+string loopback_response(
+    const string& body,
+    const vector<string>& headers = {}) {
+    string response = "HTTP/1.1 200 OK\r\n";
+    for (const string& header : headers) {
         response += header + "\r\n";
     }
     response += "Content-Length: " + std::to_string(body.size()) +
@@ -309,18 +312,18 @@ std::string loopback_response(
 }
 
 void require_transport_error_contains(
-    const std::function<void()>& function,
-    const std::string& expected,
-    const std::string& message) {
+    const function<void()>& function,
+    const string& expected,
+    const string& message) {
     try {
         function();
     } catch (const TransportError& error) {
-        require(std::string(error.what()).find(expected) !=
-                    std::string::npos,
+        require(string(error.what()).find(expected) !=
+                    string::npos,
                 message);
         return;
     }
-    throw std::runtime_error(message);
+    throw runtime_error(message);
 }
 #endif
 
@@ -332,10 +335,10 @@ void test_content_and_message_values() {
     require(image.bytes().size() == 3, "image byte storage");
     require(image.options().at("detail") == "low", "image options");
 
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [] { (void)Content::image_bytes({}, "image/png"); },
         "empty image bytes must fail");
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [] { (void)Content::extension("", JsonValue::object()); },
         "empty extension provider must fail");
 
@@ -360,7 +363,7 @@ void test_content_and_message_values() {
     require(error.status() == 429, "provider error status");
     require(error.code() == "rate_limit", "provider error code");
     require(error.request_id() == "r1", "provider error request id");
-    require(std::string(to_string(FinishReason::refusal)) == "refusal",
+    require(string(to_string(FinishReason::refusal)) == "refusal",
             "finish reason spelling");
 }
 
@@ -383,16 +386,16 @@ void test_session_history_and_state() {
     require(updated == 42, "atomic state update");
     require(session.state().get<int>("answer").value() == 42, "state get");
     require(session.state().contains("answer"), "state contains");
-    require_throws<std::bad_any_cast>(
-        [&] { (void)session.state().get<std::string>("answer"); },
+    require_throws<bad_any_cast>(
+        [&] { (void)session.state().get<string>("answer"); },
         "state type mismatch");
     session.state().erase("answer");
     require(!session.state().contains("answer"), "state erase");
 
-    require_throws<std::logic_error>(
+    require_throws<logic_error>(
         [&] { session.set_system("too late"); },
         "system cannot change after history");
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] { session.append(Message::system("not allowed")); },
         "system cannot enter ordinary history");
 
@@ -412,7 +415,7 @@ void test_session_history_and_state() {
 
     SessionOptions invalid;
     invalid.messages.push_back(Message::system("duplicate system channel"));
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] {
             Session rejected(std::move(invalid));
             (void)rejected;
@@ -441,7 +444,7 @@ void test_function_tool_and_schema_validation() {
     require(context.call_id() == "call-1", "tool context call id");
 
     ToolSpec invalid_name = integer_tool_spec("bad name");
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] {
             FunctionTool rejected(
                 invalid_name,
@@ -454,7 +457,7 @@ void test_function_tool_and_schema_validation() {
 
     ToolSpec invalid_schema = integer_tool_spec("bad_schema");
     invalid_schema.input_schema = JsonValue::array();
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] {
             FunctionTool rejected(
                 invalid_schema,
@@ -465,28 +468,28 @@ void test_function_tool_and_schema_validation() {
         },
         "invalid tool schema");
 
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] { (void)tool.invoke(context, JsonValue::array()); },
         "tool arguments must be an object");
 }
 
 void test_full_parallel_tool_loop_and_tracing() {
-    std::mutex completion_mutex;
-    std::condition_variable completion_condition;
+    mutex completion_mutex;
+    condition_variable completion_condition;
     bool second_may_finish = false;
-    std::vector<int> completion_order;
+    vector<int> completion_order;
 
     const FunctionTool::Function record =
         [&](ToolContext& context, const JsonValue& arguments) {
             const int value = arguments.at("value").get<int>();
             if (value == 1) {
-                std::unique_lock<std::mutex> lock(completion_mutex);
+                unique_lock<mutex> lock(completion_mutex);
                 completion_condition.wait(lock, [&] { return second_may_finish; });
             }
             context.state().update<int>(
                 "count", 0, [](int current) { return current + 1; });
             {
-                std::lock_guard<std::mutex> lock(completion_mutex);
+                lock_guard<mutex> lock(completion_mutex);
                 completion_order.push_back(value);
                 if (value == 2) {
                     second_may_finish = true;
@@ -495,13 +498,13 @@ void test_full_parallel_tool_loop_and_tracing() {
             completion_condition.notify_all();
             return ToolOutput::json(JsonValue{{"value", value}});
         };
-    auto first_tool = std::make_shared<FunctionTool>(
+    auto first_tool = make_shared<FunctionTool>(
         integer_tool_spec("record_first"), record);
-    auto second_tool = std::make_shared<FunctionTool>(
+    auto second_tool = make_shared<FunctionTool>(
         integer_tool_spec("record_second"), record);
 
-    auto throwing_tracer = std::make_shared<ThrowingTracer>();
-    auto recording_tracer = std::make_shared<RecordingTracer>();
+    auto throwing_tracer = make_shared<ThrowingTracer>();
+    auto recording_tracer = make_shared<RecordingTracer>();
 
     ClientOptions options;
     options.tools = {first_tool, second_tool};
@@ -510,13 +513,13 @@ void test_full_parallel_tool_loop_and_tracing() {
 
     ModelDescriptor model = test_model(true);
     model.max_output_tokens = 77;
-    std::vector<AIRequest> requests;
+    vector<AIRequest> requests;
     FunctionAIClient client(
         std::move(model),
         [&](const AIRequest& request) {
             requests.push_back(request);
             if (requests.size() == 1) {
-                std::vector<ToolCall> calls;
+                vector<ToolCall> calls;
                 calls.push_back(call(
                     "first", "record_first", JsonValue{{"value", 1}}));
                 calls.push_back(call(
@@ -573,7 +576,7 @@ void test_full_parallel_tool_loop_and_tracing() {
     require(session.state().get<int>("count").value() == 2,
             "parallel state updates");
 
-    const std::vector<Message> messages = session.messages();
+    const vector<Message> messages = session.messages();
     require(messages.size() == 5, "complete transcript");
     require(messages[0].role() == Role::user, "user transcript role");
     require(messages[1].role() == Role::assistant, "assistant transcript role");
@@ -600,7 +603,7 @@ void test_full_parallel_tool_loop_and_tracing() {
     require(requests[1].messages[2].tool_call_id() == "first",
             "provider sees stable tool order");
 
-    const std::vector<TraceEvent> events = recording_tracer->events();
+    const vector<TraceEvent> events = recording_tracer->events();
     require(!events.empty(), "recording tracer receives events");
     require(events.front().type == TraceEventType::generation_start,
             "generation start trace");
@@ -609,24 +612,24 @@ void test_full_parallel_tool_loop_and_tracing() {
 }
 
 void test_shared_tool_is_serialized_across_clients() {
-    std::atomic<int> active{0};
-    std::atomic<int> peak{0};
-    std::atomic<int> invocations{0};
-    auto shared_tool = std::make_shared<FunctionTool>(
+    atomic<int> active{0};
+    atomic<int> peak{0};
+    atomic<int> invocations{0};
+    auto shared_tool = make_shared<FunctionTool>(
         integer_tool_spec("shared"),
         [&](ToolContext&, const JsonValue&) {
             const int current =
-                active.fetch_add(1, std::memory_order_relaxed) + 1;
-            int observed_peak = peak.load(std::memory_order_relaxed);
+                active.fetch_add(1, memory_order_relaxed) + 1;
+            int observed_peak = peak.load(memory_order_relaxed);
             while (current > observed_peak &&
                    !peak.compare_exchange_weak(
                        observed_peak,
                        current,
-                       std::memory_order_relaxed)) {
+                       memory_order_relaxed)) {
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            invocations.fetch_add(1, std::memory_order_relaxed);
-            active.fetch_sub(1, std::memory_order_relaxed);
+            sleep_for(milliseconds(10));
+            invocations.fetch_add(1, memory_order_relaxed);
+            active.fetch_sub(1, memory_order_relaxed);
             return ToolOutput::text("done");
         });
 
@@ -649,10 +652,10 @@ void test_shared_tool_is_serialized_across_clients() {
     FunctionAIClient second_client(test_model(true), model_round, options);
     Session first_session;
     Session second_session;
-    auto first = std::async(std::launch::async, [&] {
+    auto first = async(launch::async, [&] {
         return first_client.generate(first_session, "first");
     });
-    auto second = std::async(std::launch::async, [&] {
+    auto second = async(launch::async, [&] {
         return second_client.generate(second_session, "second");
     });
 
@@ -660,25 +663,25 @@ void test_shared_tool_is_serialized_across_clients() {
             "first shared-tool generation completes");
     require(second.get().message.text() == "complete",
             "second shared-tool generation completes");
-    require(invocations.load(std::memory_order_relaxed) == 2,
+    require(invocations.load(memory_order_relaxed) == 2,
             "shared tool executes once per client");
-    require(peak.load(std::memory_order_relaxed) == 1,
+    require(peak.load(memory_order_relaxed) == 1,
             "shared tool object is serialized across clients");
 }
 
 void test_invalid_unknown_and_malformed_tool_calls() {
-    std::atomic<int> invocation_count{0};
-    auto tool = std::make_shared<FunctionTool>(
+    atomic<int> invocation_count{0};
+    auto tool = make_shared<FunctionTool>(
         integer_tool_spec("validated"),
         [&](ToolContext&, const JsonValue&) {
-            invocation_count.fetch_add(1, std::memory_order_relaxed);
+            invocation_count.fetch_add(1, memory_order_relaxed);
             return ToolOutput::text("should not run");
         });
 
     ClientOptions options;
     options.tools = {tool};
 
-    std::size_t round = 0;
+    size_t round = 0;
     FunctionAIClient client(
         test_model(true),
         [&](const AIRequest& request) {
@@ -709,10 +712,10 @@ void test_invalid_unknown_and_malformed_tool_calls() {
     Session session;
     const AIResponse result = client.generate(session, "validate");
     require(result.message.text() == "handled", "invalid calls recover");
-    require(invocation_count.load(std::memory_order_relaxed) == 0,
+    require(invocation_count.load(memory_order_relaxed) == 0,
             "invalid calls never invoke tool");
 
-    const std::vector<Message> messages = session.messages();
+    const vector<Message> messages = session.messages();
     require(messages.size() == 6, "invalid call transcript");
     require(messages[2].tool_call_id() == "wrong-type",
             "wrong-type call id preserved");
@@ -730,16 +733,16 @@ void test_invalid_unknown_and_malformed_tool_calls() {
 }
 
 void test_stop_on_error_records_every_execution() {
-    std::atomic<int> successful_calls{0};
-    auto failing = std::make_shared<FunctionTool>(
+    atomic<int> successful_calls{0};
+    auto failing = make_shared<FunctionTool>(
         integer_tool_spec("fails"),
         [](ToolContext&, const JsonValue&) {
             return ToolOutput::error("expected failure");
         });
-    auto succeeding = std::make_shared<FunctionTool>(
+    auto succeeding = make_shared<FunctionTool>(
         integer_tool_spec("succeeds"),
         [&](ToolContext&, const JsonValue&) {
-            successful_calls.fetch_add(1, std::memory_order_relaxed);
+            successful_calls.fetch_add(1, memory_order_relaxed);
             return ToolOutput::text("ok");
         });
 
@@ -769,10 +772,10 @@ void test_stop_on_error_records_every_execution() {
             "stop-on-error returns provider assistant turn");
     require(result.message.tool_calls().size() == 2,
             "stop-on-error preserves provider tool calls");
-    require(successful_calls.load(std::memory_order_relaxed) == 1,
+    require(successful_calls.load(memory_order_relaxed) == 1,
             "later tool still executes in launched batch");
 
-    const std::vector<Message> messages = session.messages();
+    const vector<Message> messages = session.messages();
     require(messages.size() == 4, "all executed results recorded");
     require(messages[2].tool_call_id() == "failure-id", "failure result order");
     require(messages[2].is_tool_error(), "failure result status");
@@ -781,17 +784,17 @@ void test_stop_on_error_records_every_execution() {
 }
 
 void test_session_exclusive_use_and_release() {
-    std::mutex mutex;
-    std::condition_variable condition;
+    mutex mutex;
+    condition_variable condition;
     bool entered = false;
     bool release = false;
-    std::atomic<int> calls{0};
+    atomic<int> calls{0};
 
     FunctionAIClient client(
         test_model(),
         [&](const AIRequest&) {
-            if (calls.fetch_add(1, std::memory_order_relaxed) == 0) {
-                std::unique_lock<std::mutex> lock(mutex);
+            if (calls.fetch_add(1, memory_order_relaxed) == 0) {
+                unique_lock<std::mutex> lock(mutex);
                 entered = true;
                 condition.notify_all();
                 condition.wait(lock, [&] { return release; });
@@ -802,17 +805,17 @@ void test_session_exclusive_use_and_release() {
         });
 
     Session session;
-    std::exception_ptr worker_error;
-    std::thread worker([&] {
+    exception_ptr worker_error;
+    thread worker([&] {
         try {
             (void)client.generate(session, "first");
         } catch (...) {
-            worker_error = std::current_exception();
+            worker_error = current_exception();
         }
     });
 
     {
-        std::unique_lock<std::mutex> lock(mutex);
+        unique_lock<std::mutex> lock(mutex);
         condition.wait(lock, [&] { return entered; });
     }
 
@@ -829,32 +832,32 @@ void test_session_exclusive_use_and_release() {
         "clear must fail during generation");
 
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        lock_guard<std::mutex> lock(mutex);
         release = true;
     }
     condition.notify_all();
     worker.join();
     if (worker_error) {
-        std::rethrow_exception(worker_error);
+        rethrow_exception(worker_error);
     }
 
     const AIResponse second = client.generate(session, "after release");
     require(second.message.text() == "ok", "lease releases after success");
     require(session.messages().size() == 4, "two completed turns");
 
-    std::atomic<bool> first{true};
+    atomic<bool> first{true};
     FunctionAIClient throwing_client(
         test_model(),
         [&](const AIRequest&) {
-            if (first.exchange(false, std::memory_order_relaxed)) {
-                throw std::runtime_error("provider exploded");
+            if (first.exchange(false, memory_order_relaxed)) {
+                throw runtime_error("provider exploded");
             }
             AIResponse response(Message::assistant("recovered"));
             response.finish_reason = FinishReason::stop;
             return response;
         });
     Session throwing_session;
-    require_throws<std::runtime_error>(
+    require_throws<runtime_error>(
         [&] { (void)throwing_client.generate(throwing_session, "fail"); },
         "provider exception propagates");
     const AIResponse recovered =
@@ -864,28 +867,28 @@ void test_session_exclusive_use_and_release() {
 }
 
 void test_parallel_state_stress_and_max_rounds() {
-    std::atomic<int> active_tools{0};
-    std::atomic<int> peak_active_tools{0};
+    atomic<int> active_tools{0};
+    atomic<int> peak_active_tools{0};
     const FunctionTool::Function count =
         [&](ToolContext& context, const JsonValue&) {
             const int active =
-                active_tools.fetch_add(1, std::memory_order_relaxed) + 1;
-            int peak = peak_active_tools.load(std::memory_order_relaxed);
+                active_tools.fetch_add(1, memory_order_relaxed) + 1;
+            int peak = peak_active_tools.load(memory_order_relaxed);
             while (active > peak &&
                    !peak_active_tools.compare_exchange_weak(
-                       peak, active, std::memory_order_relaxed)) {
+                       peak, active, memory_order_relaxed)) {
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            sleep_for(milliseconds(3));
             const int total = context.state().update<int>(
                 "parallel-count", 0, [](int current) { return current + 1; });
-            active_tools.fetch_sub(1, std::memory_order_relaxed);
+            active_tools.fetch_sub(1, memory_order_relaxed);
             return ToolOutput::json(JsonValue{{"count", total}});
         };
-    auto counter_zero = std::make_shared<FunctionTool>(
+    auto counter_zero = make_shared<FunctionTool>(
         integer_tool_spec("counter_0"), count);
-    auto counter_one = std::make_shared<FunctionTool>(
+    auto counter_one = make_shared<FunctionTool>(
         integer_tool_spec("counter_1"), count);
-    auto counter_two = std::make_shared<FunctionTool>(
+    auto counter_two = make_shared<FunctionTool>(
         integer_tool_spec("counter_2"), count);
 
     ClientOptions options;
@@ -893,13 +896,13 @@ void test_parallel_state_stress_and_max_rounds() {
     options.parallel_tool_calls = true;
     options.max_parallel_tool_calls = 3;
 
-    std::size_t round = 0;
+    size_t round = 0;
     FunctionAIClient client(
         test_model(true),
         [&](const AIRequest&) {
             ++round;
             if (round == 1) {
-                std::vector<ToolCall> calls;
+                vector<ToolCall> calls;
                 for (int index = 0; index < 32; ++index) {
                     calls.push_back(call(
                         "call-" + std::to_string(index),
@@ -922,13 +925,13 @@ void test_parallel_state_stress_and_max_rounds() {
     require(result.tool_calls == 32, "parallel tool count");
     require(session.state().get<int>("parallel-count").value() == 32,
             "parallel state is atomic");
-    require(peak_active_tools.load(std::memory_order_relaxed) > 1,
+    require(peak_active_tools.load(memory_order_relaxed) > 1,
             "parallel execution overlaps");
-    require(peak_active_tools.load(std::memory_order_relaxed) <= 3,
+    require(peak_active_tools.load(memory_order_relaxed) <= 3,
             "parallel execution respects configured bound");
-    const std::vector<Message> messages = session.messages();
+    const vector<Message> messages = session.messages();
     for (int index = 0; index < 32; ++index) {
-        require(messages[static_cast<std::size_t>(index) + 2].tool_call_id() ==
+        require(messages[static_cast<size_t>(index) + 2].tool_call_id() ==
                     "call-" + std::to_string(index),
                 "parallel results preserve request order");
     }
@@ -977,11 +980,11 @@ void test_parallel_state_stress_and_max_rounds() {
     require(continuation_session.messages().size() == 1,
             "terminal continuation marker is not retained");
 
-    std::atomic<int> limited_invocations{0};
-    auto limited_tool = std::make_shared<FunctionTool>(
+    atomic<int> limited_invocations{0};
+    auto limited_tool = make_shared<FunctionTool>(
         integer_tool_spec("limited"),
         [&](ToolContext&, const JsonValue&) {
-            limited_invocations.fetch_add(1, std::memory_order_relaxed);
+            limited_invocations.fetch_add(1, memory_order_relaxed);
             return ToolOutput::text("unexpected");
         });
     ClientOptions limited_options;
@@ -1003,29 +1006,29 @@ void test_parallel_state_stress_and_max_rounds() {
     Session limited_session;
     try {
         (void)limited_client.generate(limited_session, "too many");
-        throw std::runtime_error("tool-call limit must fail");
+        throw runtime_error("tool-call limit must fail");
     } catch (const ProviderError& error) {
         require(error.code() == "tool_call_limit",
                 "tool-call limit error code");
         require(error.request_id() == "limit-response",
                 "tool-call limit request id");
     }
-    require(limited_invocations.load(std::memory_order_relaxed) == 0,
+    require(limited_invocations.load(memory_order_relaxed) == 0,
             "tool-call limit rejects before side effects");
 }
 
 void test_tool_exception_sanitization_and_spec_snapshot() {
-    auto tracer = std::make_shared<InMemoryTracer>();
-    auto throwing_tool = std::make_shared<FunctionTool>(
+    auto tracer = make_shared<InMemoryTracer>();
+    auto throwing_tool = make_shared<FunctionTool>(
         integer_tool_spec("throws"),
         [](ToolContext&, const JsonValue&) -> ToolOutput {
-            throw std::runtime_error("database password=do-not-expose");
+            throw runtime_error("database password=do-not-expose");
         });
     ClientOptions throwing_options;
     throwing_options.tools = {throwing_tool};
     throwing_options.tracers = {tracer};
 
-    std::size_t round = 0;
+    size_t round = 0;
     FunctionAIClient throwing_client(
         test_model(true),
         [&](const AIRequest& request) {
@@ -1044,7 +1047,7 @@ void test_tool_exception_sanitization_and_spec_snapshot() {
                         "tool 'throws' failed",
                     "tool exception is sanitized for the model");
             require(request.messages.back().text().find("password") ==
-                        std::string::npos,
+                        string::npos,
                     "tool diagnostic is absent from model content");
             AIResponse response(Message::assistant("recovered"));
             response.finish_reason = FinishReason::stop;
@@ -1055,16 +1058,16 @@ void test_tool_exception_sanitization_and_spec_snapshot() {
     require(recovered.message.text() == "recovered",
             "tool exception loop recovers");
     for (const TraceEvent& event : tracer->events()) {
-        require(event.payload.find("password") == std::string::npos,
+        require(event.payload.find("password") == string::npos,
                 "default traces exclude tool diagnostic");
     }
 
-    std::atomic<int> invocation_count{0};
+    atomic<int> invocation_count{0};
     auto mutable_tool =
-        std::make_shared<MutableSpecTool>(invocation_count);
+        make_shared<MutableSpecTool>(invocation_count);
     ClientOptions snapshot_options;
     snapshot_options.tools = {mutable_tool};
-    std::size_t snapshot_round = 0;
+    size_t snapshot_round = 0;
     FunctionAIClient snapshot_client(
         test_model(true),
         [&](const AIRequest& request) {
@@ -1089,12 +1092,12 @@ void test_tool_exception_sanitization_and_spec_snapshot() {
         snapshot_options);
     mutable_tool->require_string_value();
     (void)snapshot_client.generate("use snapshot");
-    require(invocation_count.load(std::memory_order_relaxed) == 1,
+    require(invocation_count.load(memory_order_relaxed) == 1,
             "runtime validation uses snapshotted tool schema");
 }
 
 void test_additional_property_schemas() {
-    std::atomic<int> invocations{0};
+    atomic<int> invocations{0};
 
     ToolSpec deny_all;
     deny_all.name = "deny_all";
@@ -1112,16 +1115,16 @@ void test_additional_property_schemas() {
                    JsonValue{{"type", "integer"}}}};
 
     const auto function = [&](ToolContext&, const JsonValue&) {
-        invocations.fetch_add(1, std::memory_order_relaxed);
+        invocations.fetch_add(1, memory_order_relaxed);
         return ToolOutput::text("unexpected");
     };
     ClientOptions options;
     options.tools = {
-        std::make_shared<FunctionTool>(deny_all, function),
-        std::make_shared<FunctionTool>(typed_additional, function),
+        make_shared<FunctionTool>(deny_all, function),
+        make_shared<FunctionTool>(typed_additional, function),
     };
 
-    std::size_t round = 0;
+    size_t round = 0;
     FunctionAIClient client(
         test_model(true),
         [&](const AIRequest& request) {
@@ -1147,12 +1150,12 @@ void test_additional_property_schemas() {
         options);
     require(client.generate("validate").message.text() == "validated",
             "additional property errors return to model");
-    require(invocations.load(std::memory_order_relaxed) == 0,
+    require(invocations.load(memory_order_relaxed) == 0,
             "invalid additional properties do not invoke tools");
 }
 
 void test_partial_usage_remains_unknown() {
-    auto tool = std::make_shared<FunctionTool>(
+    auto tool = make_shared<FunctionTool>(
         integer_tool_spec("usage_tool"),
         [](ToolContext&, const JsonValue&) {
             return ToolOutput::text("ok");
@@ -1160,7 +1163,7 @@ void test_partial_usage_remains_unknown() {
     ClientOptions options;
     options.tools = {tool};
 
-    std::size_t round = 0;
+    size_t round = 0;
     FunctionAIClient client(
         test_model(true),
         [&](const AIRequest&) {
@@ -1193,22 +1196,22 @@ void test_partial_usage_remains_unknown() {
 }
 
 void test_error_trace_payload_policy() {
-    auto metadata_only = std::make_shared<RecordingTracer>();
+    auto metadata_only = make_shared<RecordingTracer>();
     ClientOptions metadata_options;
     metadata_options.tracers = {metadata_only};
 
     FunctionAIClient metadata_client(
         test_model(),
         [](const AIRequest&) -> AIResponse {
-            throw std::runtime_error("sensitive provider diagnostic");
+            throw runtime_error("sensitive provider diagnostic");
         },
         metadata_options);
     Session metadata_session;
-    require_throws<std::runtime_error>(
+    require_throws<runtime_error>(
         [&] { (void)metadata_client.generate(metadata_session, "fail"); },
         "provider diagnostic propagates to caller");
 
-    const std::vector<TraceEvent> metadata_events = metadata_only->events();
+    const vector<TraceEvent> metadata_events = metadata_only->events();
     require(metadata_events.back().type == TraceEventType::error,
             "provider exception emits error event");
     require(metadata_events.back().attributes.at("category") == "exception",
@@ -1219,18 +1222,18 @@ void test_error_trace_payload_policy() {
     require(metadata_events.back().payload.empty(),
             "metadata trace excludes diagnostic payload");
 
-    auto payload_tracer = std::make_shared<RecordingTracer>();
+    auto payload_tracer = make_shared<RecordingTracer>();
     ClientOptions payload_options;
     payload_options.tracers = {payload_tracer};
     payload_options.capture_trace_payloads = true;
     FunctionAIClient payload_client(
         test_model(),
         [](const AIRequest&) -> AIResponse {
-            throw std::runtime_error("opt-in diagnostic");
+            throw runtime_error("opt-in diagnostic");
         },
         payload_options);
     Session payload_session;
-    require_throws<std::runtime_error>(
+    require_throws<runtime_error>(
         [&] { (void)payload_client.generate(payload_session, "fail"); },
         "opt-in provider diagnostic propagates");
     require(payload_tracer->events().back().payload == "opt-in diagnostic",
@@ -1256,7 +1259,7 @@ void test_default_tracers() {
     memory.clear();
     require(memory.events().empty(), "in-memory tracer clear");
 
-    std::vector<TraceEvent> callback_events;
+    vector<TraceEvent> callback_events;
     FunctionTracer callback(
         [&](const TraceEvent& value) { callback_events.push_back(value); });
     callback.record(event);
@@ -1264,46 +1267,46 @@ void test_default_tracers() {
     require(callback_events.front().operation_id == "trace-operation",
             "function tracer preserves operation id");
 
-    std::atomic<int> active_callbacks{0};
-    std::atomic<int> peak_callbacks{0};
+    atomic<int> active_callbacks{0};
+    atomic<int> peak_callbacks{0};
     FunctionTracer serialized_callback(
         [&](const TraceEvent&) {
             const int active =
-                active_callbacks.fetch_add(1, std::memory_order_relaxed) + 1;
-            int peak = peak_callbacks.load(std::memory_order_relaxed);
+                active_callbacks.fetch_add(1, memory_order_relaxed) + 1;
+            int peak = peak_callbacks.load(memory_order_relaxed);
             while (active > peak &&
                    !peak_callbacks.compare_exchange_weak(
-                       peak, active, std::memory_order_relaxed)) {
+                       peak, active, memory_order_relaxed)) {
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            active_callbacks.fetch_sub(1, std::memory_order_relaxed);
+            sleep_for(milliseconds(2));
+            active_callbacks.fetch_sub(1, memory_order_relaxed);
         });
-    std::vector<std::thread> callback_threads;
+    vector<thread> callback_threads;
     for (int index = 0; index < 4; ++index) {
         callback_threads.emplace_back(
             [&] { serialized_callback.record(event); });
     }
-    for (std::thread& thread : callback_threads) {
+    for (thread& thread : callback_threads) {
         thread.join();
     }
-    require(peak_callbacks.load(std::memory_order_relaxed) == 1,
+    require(peak_callbacks.load(memory_order_relaxed) == 1,
             "function tracer serializes its callback");
 
     TraceEvent untrusted_event = event;
     untrusted_event.name = "tool\nforged-line";
-    std::ostringstream console_output;
-    std::streambuf* previous_buffer =
-        std::cerr.rdbuf(console_output.rdbuf());
+    ostringstream console_output;
+    streambuf* previous_buffer =
+        cerr.rdbuf(console_output.rdbuf());
     try {
         ConsoleTracer console;
         console.record(untrusted_event);
     } catch (...) {
-        std::cerr.rdbuf(previous_buffer);
+        cerr.rdbuf(previous_buffer);
         throw;
     }
-    std::cerr.rdbuf(previous_buffer);
-    const std::string console_line = console_output.str();
-    require(console_line.find("\\n") != std::string::npos,
+    cerr.rdbuf(previous_buffer);
+    const string console_line = console_output.str();
+    require(console_line.find("\\n") != string::npos,
             "console tracer escapes embedded newlines");
     require(console_line.find('\n') == console_line.rfind('\n'),
             "console tracer emits one physical log line");
@@ -1317,9 +1320,9 @@ void test_default_tracers() {
         file.record(event);
     }
 
-    std::ifstream input(trace_file.path(), std::ios::binary);
-    std::string line;
-    std::getline(input, line);
+    ifstream input(trace_file.path(), ios::binary);
+    string line;
+    getline(input, line);
     require(!line.empty(), "file tracer writes one JSON line");
     const JsonValue parsed = JsonValue::parse(line);
     require(parsed.at("type") == "tool_end", "file tracer event type");
@@ -1341,7 +1344,7 @@ void test_default_tracers() {
     ScopedTestFile symlink_path{
         "neuralplus-core-tracer-symlink.jsonl"};
     {
-        std::ofstream target(symlink_target.path(), std::ios::binary);
+        ofstream target(symlink_target.path(), ios::binary);
         target << "unchanged";
     }
     require(::symlink(
@@ -1369,7 +1372,7 @@ void test_curl_transport_validation() {
         "zero response body limit");
 
     HttpTransportOptions invalid_timeout;
-    invalid_timeout.connect_timeout = std::chrono::milliseconds{0};
+    invalid_timeout.connect_timeout = milliseconds{0};
     require_throws<ConfigurationError>(
         [&] {
             CurlHttpTransport rejected(invalid_timeout);
@@ -1380,12 +1383,12 @@ void test_curl_transport_validation() {
     CurlHttpTransport transport;
     HttpRequest request;
     request.url = "https://example.invalid";
-    request.timeout = std::chrono::milliseconds{0};
+    request.timeout = milliseconds{0};
     require_throws<ConfigurationError>(
         [&] { (void)transport.send(request); },
         "zero request timeout");
 
-    request.timeout = std::chrono::milliseconds{100};
+    request.timeout = milliseconds{100};
     request.method = HttpMethod::get;
     request.body = "unexpected";
     require_throws<ConfigurationError>(
@@ -1415,13 +1418,13 @@ void test_curl_transport_validation() {
         HttpRequest loopback_request;
         loopback_request.method = HttpMethod::get;
         loopback_request.url = server.url();
-        loopback_request.timeout = std::chrono::milliseconds{2000};
+        loopback_request.timeout = milliseconds{2000};
         const HttpResponse response =
             loopback_transport.send(loopback_request);
         require(response.status == 200, "loopback HTTP response status");
         require(response.body == "hello", "loopback HTTP response body");
         require(response.header("X-NeuralPlus") ==
-                    std::optional<std::string>{"ready"},
+                    optional<string>{"ready"},
                 "loopback HTTP response header");
     }
 
@@ -1435,7 +1438,7 @@ void test_curl_transport_validation() {
         HttpRequest loopback_request;
         loopback_request.method = HttpMethod::get;
         loopback_request.url = target.url();
-        loopback_request.timeout = std::chrono::milliseconds{2000};
+        loopback_request.timeout = milliseconds{2000};
         const HttpResponse response =
             loopback_transport.send(loopback_request);
         require(response.body == "direct",
@@ -1454,7 +1457,7 @@ void test_curl_transport_validation() {
         HttpRequest limited_request;
         limited_request.method = HttpMethod::get;
         limited_request.url = server.url();
-        limited_request.timeout = std::chrono::milliseconds{2000};
+        limited_request.timeout = milliseconds{2000};
         require_transport_error_contains(
             [&] { (void)limited_transport.send(limited_request); },
             "size limit",
@@ -1463,14 +1466,14 @@ void test_curl_transport_validation() {
 
     {
         LoopbackHttpServer server(
-            {loopback_response("", {"X-Padding: " + std::string(256, 'x')})});
+            {loopback_response("", {"X-Padding: " + string(256, 'x')})});
         HttpTransportOptions options;
         options.max_response_header_bytes = 64;
         CurlHttpTransport limited_transport(options);
         HttpRequest limited_request;
         limited_request.method = HttpMethod::get;
         limited_request.url = server.url();
-        limited_request.timeout = std::chrono::milliseconds{2000};
+        limited_request.timeout = milliseconds{2000};
         require_transport_error_contains(
             [&] { (void)limited_transport.send(limited_request); },
             "size limit",
@@ -1478,26 +1481,26 @@ void test_curl_transport_validation() {
     }
 
     {
-        constexpr std::size_t request_count = 4;
+        constexpr size_t request_count = 4;
         LoopbackHttpServer server(
-            std::vector<std::string>(
+            vector<string>(
                 request_count, loopback_response("parallel")));
         auto shared_transport =
-            std::make_shared<CurlHttpTransport>();
-        std::vector<std::future<HttpResponse>> responses;
-        for (std::size_t index = 0; index < request_count; ++index) {
-            responses.push_back(std::async(
-                std::launch::async,
+            make_shared<CurlHttpTransport>();
+        vector<future<HttpResponse>> responses;
+        for (size_t index = 0; index < request_count; ++index) {
+            responses.push_back(async(
+                launch::async,
                 [shared_transport, url = server.url()] {
                     HttpRequest concurrent_request;
                     concurrent_request.method = HttpMethod::get;
                     concurrent_request.url = url;
                     concurrent_request.timeout =
-                        std::chrono::milliseconds{2000};
+                        milliseconds{2000};
                     return shared_transport->send(concurrent_request);
                 }));
         }
-        for (std::future<HttpResponse>& response : responses) {
+        for (future<HttpResponse>& response : responses) {
             require(response.get().body == "parallel",
                     "concurrent loopback response body");
         }
@@ -1535,12 +1538,12 @@ void test_configuration_and_input_validation() {
         },
         "zero max rounds");
 
-    auto first = std::make_shared<FunctionTool>(
+    auto first = make_shared<FunctionTool>(
         integer_tool_spec("duplicate"),
         [](ToolContext&, const JsonValue&) {
             return ToolOutput::text("one");
         });
-    auto second = std::make_shared<FunctionTool>(
+    auto second = make_shared<FunctionTool>(
         integer_tool_spec("duplicate"),
         [](ToolContext&, const JsonValue&) {
             return ToolOutput::text("two");
@@ -1567,13 +1570,13 @@ void test_configuration_and_input_validation() {
             return response;
         });
     Session session;
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] { (void)client.generate(session, Message::assistant("wrong role")); },
         "assistant input rejected");
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] { (void)client.generate(session, ""); },
         "empty input rejected");
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] {
             Message::Contents contents;
             contents.push_back(Content::image_url("https://example.test/a.png"));
@@ -1583,7 +1586,7 @@ void test_configuration_and_input_validation() {
 
     GenerateOptions invalid_options;
     invalid_options.max_output_tokens = 0;
-    require_throws<std::invalid_argument>(
+    require_throws<invalid_argument>(
         [&] { (void)client.generate(session, "hello", invalid_options); },
         "zero output token option");
 }
@@ -1608,11 +1611,11 @@ int main() {
         test_default_tracers();
         test_curl_transport_validation();
         test_configuration_and_input_validation();
-    } catch (const std::exception& error) {
-        std::cerr << "core test failure: " << error.what() << '\n';
+    } catch (const exception& error) {
+        cerr << "core test failure: " << error.what() << '\n';
         return 1;
     }
 
-    std::cout << "all core tests passed\n";
+    cout << "all core tests passed\n";
     return 0;
 }

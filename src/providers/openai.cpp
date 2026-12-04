@@ -5,6 +5,8 @@
 
 #include "../provider_common.hpp"
 
+using namespace neuralplus::provider_detail;
+using namespace std;
 using namespace neuralplus;
 
 namespace {
@@ -12,7 +14,7 @@ namespace {
 [[nodiscard]] bool has_native_openai_output(const Message& message) {
     const auto& metadata = message.provider_metadata();
     return metadata.is_object() &&
-           provider_detail::string_field(metadata, "provider") == "openai" &&
+           string_field(metadata, "provider") == "openai" &&
            metadata.contains("output") && metadata["output"].is_array();
 }
 
@@ -26,9 +28,9 @@ namespace {
         if (content.source() == ContentSource::url) {
             part["image_url"] = content.url();
         } else if (content.source() == ContentSource::bytes) {
-            part["image_url"] = provider_detail::data_url(content);
+            part["image_url"] = data_url(content);
         } else {
-            provider_detail::throw_unsupported_content(Provider::openai, content);
+            throw_unsupported_content(Provider::openai, content);
         }
         if (content.options().is_object()) {
             const auto detail = content.options().find("detail");
@@ -47,9 +49,9 @@ namespace {
             // OpenAI file inputs use a complete data URL rather than bare
             // Base64: data:application/pdf;base64,JVBERi0x...
             // https://developers.openai.com/api/docs/guides/file-inputs
-            part["file_data"] = provider_detail::data_url(content);
+            part["file_data"] = data_url(content);
         } else {
-            provider_detail::throw_unsupported_content(
+            throw_unsupported_content(
                 Provider::openai, content);
         }
         if (!content.filename().empty()) {
@@ -63,7 +65,7 @@ namespace {
         return content.provider_data();
     }
 
-    provider_detail::throw_unsupported_content(Provider::openai, content);
+    throw_unsupported_content(Provider::openai, content);
 }
 
 [[nodiscard]] JsonValue openai_message_content(const Message& message) {
@@ -128,7 +130,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
 }
 
 [[nodiscard]] JsonValue make_openai_request(const OpenAIConfig& config, const AIRequest& request) {
-    JsonValue body = provider_detail::merged_provider_options(config.model.provider_options,
+    JsonValue body = merged_provider_options(config.model.provider_options,
                                                               request.options.provider_options);
     body["model"] = config.model.id;
     // AIClient::generate is a synchronous request/response API. Streaming and
@@ -176,21 +178,21 @@ void append_openai_history(JsonValue& input, const Message& message) {
 }
 
 [[noreturn]] void throw_openai_http_error(const HttpResponse& response,
-                                          const std::string& request_id) {
+                                          const string& request_id) {
     const JsonValue parsed = JsonValue::parse(response.body, nullptr, false);
-    std::string message;
-    std::string code;
+    string message;
+    string code;
     if (!parsed.is_discarded() && parsed.is_object()) {
         const auto error = parsed.find("error");
         if (error != parsed.end() && error->is_object()) {
-            message = provider_detail::string_field(*error, "message");
-            code = provider_detail::string_field(*error, "code");
+            message = string_field(*error, "message");
+            code = string_field(*error, "code");
             if (code.empty()) {
-                code = provider_detail::string_field(*error, "type");
+                code = string_field(*error, "type");
             }
         }
     }
-    provider_detail::throw_provider_error(Provider::openai, response, std::move(message),
+    throw_provider_error(Provider::openai, response, std::move(message),
                                           std::move(code), request_id);
 }
 
@@ -203,7 +205,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
         return FinishReason::refusal;
     }
 
-    const auto status = provider_detail::string_field(body, "status");
+    const auto status = string_field(body, "status");
     if (status == "failed") {
         return FinishReason::error;
     }
@@ -213,7 +215,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
     if (status == "incomplete") {
         const auto details = body.find("incomplete_details");
         if (details != body.end() && details->is_object()) {
-            const auto reason = provider_detail::string_field(*details, "reason");
+            const auto reason = string_field(*details, "reason");
             if (reason == "max_output_tokens") {
                 return FinishReason::length;
             }
@@ -225,8 +227,8 @@ void append_openai_history(JsonValue& input, const Message& message) {
     return FinishReason::unknown;
 }
 
-[[nodiscard]] std::string openai_image_media_type(
-    const std::vector<std::uint8_t>& bytes) {
+[[nodiscard]] string openai_image_media_type(
+    const vector<uint8_t>& bytes) {
     if (bytes.size() >= 4U && bytes[0] == 0x89U &&
         bytes[1] == 0x50U && bytes[2] == 0x4EU &&
         bytes[3] == 0x47U) {
@@ -246,15 +248,15 @@ void append_openai_history(JsonValue& input, const Message& message) {
 }
 
 [[nodiscard]] AIResponse parse_openai_response(const HttpResponse& response) {
-    std::string request_id = provider_detail::response_request_id(response, {"x-request-id"});
-    if (!provider_detail::successful_status(response.status)) {
+    string request_id = response_request_id(response, {"x-request-id"});
+    if (!successful_status(response.status)) {
         throw_openai_http_error(response, request_id);
     }
 
     const JsonValue body =
-        provider_detail::parse_response_json(response, Provider::openai, request_id);
+        parse_response_json(response, Provider::openai, request_id);
     if (request_id.empty()) {
-        request_id = provider_detail::string_field(body, "id");
+        request_id = string_field(body, "id");
     }
     const auto output_iterator = body.find("output");
     if (output_iterator == body.end() || !output_iterator->is_array()) {
@@ -266,8 +268,8 @@ void append_openai_history(JsonValue& input, const Message& message) {
             request_id);
     }
 
-    std::vector<Content> contents;
-    std::vector<ToolCall> calls;
+    vector<Content> contents;
+    vector<ToolCall> calls;
     bool has_refusal = false;
     const JsonValue output = *output_iterator;
 
@@ -293,7 +295,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
                 "malformed_response",
                 request_id);
         }
-        const auto type = provider_detail::string_field(item, "type");
+        const auto type = string_field(item, "type");
         if (type == "message") {
             const auto native_content = item.find("content");
             if (native_content == item.end() || !native_content->is_array()) {
@@ -323,7 +325,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
                         "malformed_response",
                         request_id);
                 }
-                const auto part_type = provider_detail::string_field(part, "type");
+                const auto part_type = string_field(part, "type");
                 if (part_type == "output_text") {
                     const auto text = part.find("text");
                     if (text == part.end() || !text->is_string()) {
@@ -334,7 +336,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
                             "malformed_response",
                             request_id);
                     }
-                    contents.push_back(Content::text(text->get<std::string>()));
+                    contents.push_back(Content::text(text->get<string>()));
                 } else if (part_type == "refusal") {
                     const auto refusal = part.find("refusal");
                     if (refusal == part.end() || !refusal->is_string()) {
@@ -346,7 +348,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
                             request_id);
                     }
                     has_refusal = true;
-                    contents.push_back(Content::text(refusal->get<std::string>()));
+                    contents.push_back(Content::text(refusal->get<string>()));
                 } else {
                     contents.push_back(
                         Content::extension("openai", part));
@@ -364,9 +366,9 @@ void append_openai_history(JsonValue& input, const Message& message) {
                     "malformed_response",
                     request_id);
             }
-            const std::string encoded = result->get<std::string>();
+            const string encoded = result->get<string>();
             const auto decoded =
-                provider_detail::base64_decode(encoded);
+                base64_decode(encoded);
             if (!decoded.has_value() || decoded->empty()) {
                 throw ProviderError(
                     "OpenAI returned malformed base64 image data",
@@ -388,9 +390,9 @@ void append_openai_history(JsonValue& input, const Message& message) {
         const auto name = item.find("name");
         const auto arguments = item.find("arguments");
         if (call_id == item.end() || !call_id->is_string() ||
-            call_id->get_ref<const std::string&>().empty() ||
+            call_id->get_ref<const string&>().empty() ||
             name == item.end() || !name->is_string() ||
-            name->get_ref<const std::string&>().empty() ||
+            name->get_ref<const string&>().empty() ||
             arguments == item.end() || !arguments->is_string()) {
             throw ProviderError(
                 "OpenAI function_call requires non-empty string call_id and "
@@ -412,11 +414,11 @@ void append_openai_history(JsonValue& input, const Message& message) {
         }
 
         ToolCall call;
-        call.id = call_id->get<std::string>();
-        call.name = name->get<std::string>();
-        call.raw_arguments = arguments->get<std::string>();
+        call.id = call_id->get<string>();
+        call.name = name->get<string>();
+        call.raw_arguments = arguments->get<string>();
         call.arguments =
-            provider_detail::parse_tool_arguments(call.raw_arguments, call.arguments_valid);
+            parse_tool_arguments(call.raw_arguments, call.arguments_valid);
         call.provider_metadata = item;
         calls.push_back(std::move(call));
     }
@@ -424,7 +426,7 @@ void append_openai_history(JsonValue& input, const Message& message) {
     if (contents.empty()) {
         const auto error = body.find("error");
         if (error != body.end() && error->is_object()) {
-            const auto message = provider_detail::string_field(*error, "message");
+            const auto message = string_field(*error, "message");
             if (!message.empty()) {
                 contents.push_back(Content::text(message));
             }
@@ -436,23 +438,23 @@ void append_openai_history(JsonValue& input, const Message& message) {
     AIResponse result(std::move(message));
     result.finish_reason =
         openai_finish_reason(body, !result.message.tool_calls().empty(), has_refusal);
-    result.provider_model = provider_detail::string_field(body, "model");
+    result.provider_model = string_field(body, "model");
     result.provider_request_id = std::move(request_id);
 
     const auto usage = body.find("usage");
     if (usage != body.end() && usage->is_object()) {
-        result.usage.input_tokens = provider_detail::size_field(*usage, "input_tokens");
-        result.usage.output_tokens = provider_detail::size_field(*usage, "output_tokens");
-        result.usage.total_tokens = provider_detail::size_field(*usage, "total_tokens");
+        result.usage.input_tokens = size_field(*usage, "input_tokens");
+        result.usage.output_tokens = size_field(*usage, "output_tokens");
+        result.usage.total_tokens = size_field(*usage, "total_tokens");
         const auto input_details = usage->find("input_tokens_details");
         if (input_details != usage->end() && input_details->is_object()) {
             result.usage.cached_input_tokens =
-                provider_detail::size_field(*input_details, "cached_tokens");
+                size_field(*input_details, "cached_tokens");
         }
         const auto output_details = usage->find("output_tokens_details");
         if (output_details != usage->end() && output_details->is_object()) {
             result.usage.reasoning_tokens =
-                provider_detail::size_field(*output_details, "reasoning_tokens");
+                size_field(*output_details, "reasoning_tokens");
         }
     }
     result.provider_metadata = JsonValue{{"provider", "openai"}, {"response", body}};
@@ -465,11 +467,11 @@ class OpenAIClient::Impl {
    public:
     Impl(OpenAIConfig config, const ClientOptions& options)
         : config_(std::move(config)),
-          endpoint_(provider_detail::join_url(config_.base_url, "/responses")),
-          transport_(provider_detail::resolve_transport(options)),
-          api_key_(provider_detail::resolve_required_credential(config_.api_key, {"OPENAI_API_KEY"},
+          endpoint_(join_url(config_.base_url, "/responses")),
+          transport_(resolve_transport(options)),
+          api_key_(resolve_required_credential(config_.api_key, {"OPENAI_API_KEY"},
                                                                 "OpenAI")) {
-        provider_detail::validate_provider(config_.model, Provider::openai);
+        validate_provider(config_.model, Provider::openai);
         config_.api_key.reset();
     }
 
@@ -482,40 +484,40 @@ class OpenAIClient::Impl {
             {"Content-Type", "application/json"},
         };
         if (!config_.organization.empty()) {
-            provider_detail::set_header(http_request.headers, "OpenAI-Organization",
+            set_header(http_request.headers, "OpenAI-Organization",
                                         config_.organization);
         }
         if (!config_.project.empty()) {
-            provider_detail::set_header(http_request.headers, "OpenAI-Project", config_.project);
+            set_header(http_request.headers, "OpenAI-Project", config_.project);
         }
-        provider_detail::apply_extra_headers(http_request.headers, config_.extra_headers);
+        apply_extra_headers(http_request.headers, config_.extra_headers);
         http_request.body = make_openai_request(config_, request).dump();
-        const auto sensitive_values = provider_detail::collect_sensitive_values(
+        const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {api_key_});
         try {
             HttpResponse response = transport_->send(http_request);
-            provider_detail::redact_sensitive_response(
+            redact_sensitive_response(
                 response, sensitive_values);
             return parse_openai_response(response);
         } catch (const ProviderError& error) {
-            provider_detail::throw_redacted_provider_error(
+            throw_redacted_provider_error(
                 error, sensitive_values);
         }
     }
 
    private:
     OpenAIConfig config_;
-    std::string endpoint_;
-    std::shared_ptr<HttpTransport> transport_;
-    std::string api_key_;
+    string endpoint_;
+    shared_ptr<HttpTransport> transport_;
+    string api_key_;
 };
 
-OpenAIConfig::OpenAIConfig(std::string model_id)
-    : model(provider_detail::make_model_descriptor(Provider::openai, std::move(model_id))) {}
+OpenAIConfig::OpenAIConfig(string model_id)
+    : model(make_model_descriptor(Provider::openai, std::move(model_id))) {}
 
 OpenAIClient::OpenAIClient(OpenAIConfig config, const ClientOptions& options)
     : AIClient(config.model, options),
-      impl_(std::make_unique<Impl>(std::move(config), options)) {}
+      impl_(make_unique<Impl>(std::move(config), options)) {}
 
 OpenAIClient::~OpenAIClient() = default;
 
@@ -523,7 +525,7 @@ AIResponse OpenAIClient::generate_once(const AIRequest& request) {
     return impl_->generate(request);
 }
 
-std::unique_ptr<AIClient> neuralplus::make_client(OpenAIConfig config,
+unique_ptr<AIClient> neuralplus::make_client(OpenAIConfig config,
                                                   const ClientOptions& options) {
-    return std::make_unique<OpenAIClient>(std::move(config), options);
+    return make_unique<OpenAIClient>(std::move(config), options);
 }
