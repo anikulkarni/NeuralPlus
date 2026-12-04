@@ -5,6 +5,8 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <memory>
+#include <utility>
 #include <stdexcept>
 #include <string>
 
@@ -39,6 +41,66 @@ void require_common(const ModelDescriptor& model,
     require(model.capabilities.parallel_tool_calls,
             id + " parallel tool calls");
     require(model.provider_options.is_object(), id + " provider options");
+}
+
+void test_current_models() {
+    require_common(gpt_6_2_astra().model, Provider::openai, "gpt-6.2-astra", 1050000U);
+    require_common(gpt_6_2_sol().model, Provider::openai, "gpt-6.2-sol", 1050000U);
+    require_common(gpt_6_1_terra().model, Provider::openai, "gpt-6.1-terra", 1050000U);
+    require_common(gpt_6_luna().model, Provider::openai, "gpt-6-luna", 1050000U);
+    require_common(claude_fable_5_2().model, Provider::anthropic, "claude-fable-5-2", 1000000U);
+    require_common(claude_opus_5_5().model, Provider::anthropic, "claude-opus-5-5", 1000000U);
+    require_common(claude_sonnet_5_5().model, Provider::anthropic, "claude-sonnet-5-5", 1000000U);
+    require_common(claude_haiku_5_5().model, Provider::anthropic, "claude-haiku-5-5", 1000000U);
+    require_common(gemini_4_carbon().model, Provider::gemini, "gemini-4-carbon", 1048576U);
+    require_common(gemini_4_neon().model, Provider::gemini, "gemini-4-neon", 1048576U);
+    const auto hydrogen = gemini_4_hydrogen();
+    require_common(hydrogen.model, Provider::gemini, "gemini-4-hydrogen", 1048576U);
+    require(hydrogen.model.capabilities.audio_input && hydrogen.model.capabilities.file_input,
+            "Gemini 4 Hydrogen multimodal input");
+}
+
+void test_current_model_multimodal_fixtures() {
+    auto transport = make_shared<MockHttpTransport>([](const HttpRequest& request) {
+        const auto body = JsonValue::parse(request.body);
+        if (request.url.find("openai.com") != string::npos) {
+            require(body.at("model") == "gpt-6.2-sol", "current OpenAI model request");
+            const auto& parts = body.at("input").at(0).at("content");
+            require(parts.at(1).at("image_url") == "data:image/png;base64,AQI=", "current OpenAI image");
+            require(parts.at(2).at("file_data") == "data:application/pdf;base64,AwQ=", "current OpenAI PDF");
+            return HttpResponse{200, {}, JsonValue{{"status", "completed"}, {"output", JsonValue::array({{
+                {"type", "message"}, {"content", JsonValue::array({{{"type", "output_text"}, {"text", "ok"}}})}}})}}.dump()};
+        }
+        if (request.url.find("anthropic.com") != string::npos) {
+            require(body.at("model") == "claude-opus-5-5", "current Anthropic model request");
+            const auto& parts = body.at("messages").at(0).at("content");
+            require(parts.at(1).at("source").at("media_type") == "image/png", "current Claude image");
+            require(parts.at(2).at("source").at("media_type") == "application/pdf", "current Claude PDF");
+            return HttpResponse{200, {}, JsonValue{{"stop_reason", "end_turn"},
+                {"content", JsonValue::array({{{"type", "text"}, {"text", "ok"}}})}}.dump()};
+        }
+        require(request.url.find("gemini-4-hydrogen") != string::npos, "current Gemini model request");
+        const auto& parts = body.at("contents").at(0).at("parts");
+        require(parts.at(1).at("inlineData").at("mimeType") == "image/png", "current Gemini image");
+        require(parts.at(2).at("inlineData").at("mimeType") == "audio/mpeg", "current Gemini audio");
+        require(parts.at(3).at("inlineData").at("mimeType") == "application/pdf", "current Gemini PDF");
+        return HttpResponse{200, {}, JsonValue{{"candidates", JsonValue::array({{{"finishReason", "STOP"},
+            {"content", {{"parts", JsonValue::array({{{"text", "ok"}}})}}}}})}}.dump()};
+    });
+    ClientOptions options; options.transport = transport;
+    auto openai = gpt_6_2_sol(); openai.api_key = "secret";
+    auto anthropic = claude_opus_5_5(); anthropic.api_key = "secret";
+    auto gemini = gemini_4_hydrogen(); gemini.api_key = "secret";
+    OpenAIClient a(std::move(openai), options);
+    AnthropicClient b(std::move(anthropic), options);
+    GeminiClient c(std::move(gemini), options);
+    const auto common = Message::user({Content::text("Inspect"), Content::image_bytes({1, 2}, "image/png"),
+        Content::file_bytes({3, 4}, "application/pdf", "example.pdf")});
+    require(a.generate(common).message.text() == "ok", "OpenAI current fixture response");
+    require(b.generate(common).message.text() == "ok", "Anthropic current fixture response");
+    const auto media = Message::user({Content::text("Inspect"), Content::image_bytes({1, 2}, "image/png"),
+        Content::audio_bytes({5, 6}, "audio/mpeg"), Content::file_bytes({3, 4}, "application/pdf", "example.pdf")});
+    require(c.generate(media).message.text() == "ok", "Gemini current fixture response");
 }
 
 void test_openai_models() {
@@ -131,6 +193,8 @@ void test_gemini_models() {
 
 int main() {
     try {
+        test_current_models();
+        test_current_model_multimodal_fixtures();
         test_openai_models();
         test_anthropic_models();
         test_gemini_models();

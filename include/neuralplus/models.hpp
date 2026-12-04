@@ -15,6 +15,19 @@ namespace models {
 /// OpenAI Responses API model configurations.
 namespace openai {
 
+/// GPT-6.2 Astra model configuration.
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_2_astra();
+
+/// GPT-6.2 Sol model configuration.
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_2_sol();
+
+/// GPT-6.1 Terra model configuration.
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_1_terra();
+
+/// GPT-6 Luna model configuration.
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_luna();
+
+
 /// Frontier GPT-5.6 configuration for complex professional work.
 ///
 /// @see https://developers.openai.com/api/docs/models/gpt-5.6-sol
@@ -34,6 +47,19 @@ namespace openai {
 
 /// Anthropic Messages API model configurations.
 namespace anthropic {
+
+/// Claude Fable 5.2 model configuration.
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_fable_5_2();
+
+/// Claude Opus 5.5 model configuration.
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_opus_5_5();
+
+/// Claude Sonnet 5.5 model configuration.
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_sonnet_5_5();
+
+/// Claude Haiku 5.5 model configuration.
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_haiku_5_5();
+
 
 /// Highest-capability generally available Claude configuration.
 ///
@@ -59,6 +85,16 @@ namespace anthropic {
 
 /// Google Gemini generateContent model configurations.
 namespace gemini {
+
+/// Gemini 4 Carbon model configuration.
+[[nodiscard]] NEURALPLUS_API GeminiConfig gemini_4_carbon();
+
+/// Gemini 4 Neon model configuration.
+[[nodiscard]] NEURALPLUS_API GeminiConfig gemini_4_neon();
+
+/// Gemini 4 Hydrogen model configuration.
+[[nodiscard]] NEURALPLUS_API GeminiConfig gemini_4_hydrogen();
+
 
 /// Current stable Gemini Flash configuration for agentic multimodal work.
 ///

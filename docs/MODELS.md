@@ -26,13 +26,24 @@ capabilities, and provider options before passing it to `make_client`.
 
 ## Included configurations
 
-The catalog was checked against provider documentation on July 23, 2026.
+The catalog was checked against provider documentation on December 4, 2026.
 Provider availability, aliases, limits, and pricing can change independently
 of an SDK release, so check the linked source before selecting a production
 model.
 
 | Provider | C++ configuration | Model ID |
 |---|---|---|
+| OpenAI | `models::openai::gpt_6_2_astra()` | `gpt-6.2-astra` |
+| OpenAI | `models::openai::gpt_6_2_sol()` | `gpt-6.2-sol` |
+| OpenAI | `models::openai::gpt_6_1_terra()` | `gpt-6.1-terra` |
+| OpenAI | `models::openai::gpt_6_luna()` | `gpt-6-luna` |
+| Anthropic | `models::anthropic::claude_fable_5_2()` | `claude-fable-5-2` |
+| Anthropic | `models::anthropic::claude_opus_5_5()` | `claude-opus-5-5` |
+| Anthropic | `models::anthropic::claude_sonnet_5_5()` | `claude-sonnet-5-5` |
+| Anthropic | `models::anthropic::claude_haiku_5_5()` | `claude-haiku-5-5` |
+| Gemini | `models::gemini::gemini_4_carbon()` | `gemini-4-carbon` |
+| Gemini | `models::gemini::gemini_4_neon()` | `gemini-4-neon` |
+| Gemini | `models::gemini::gemini_4_hydrogen()` | `gemini-4-hydrogen` |
 | OpenAI | `models::openai::gpt_5_6_sol()` | `gpt-5.6-sol` |
 | OpenAI | `models::openai::gpt_5_6_terra()` | `gpt-5.6-terra` |
 | OpenAI | `models::openai::gpt_5_6_luna()` | `gpt-5.6-luna` |
