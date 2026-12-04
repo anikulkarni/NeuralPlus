@@ -1,5 +1,5 @@
 <!--
-Copyright 2026 Aniket Kulkarni
+Copyright 2026 Aniket Kulkarni and the NeuralPlus contributors
 SPDX-License-Identifier: Apache-2.0
 -->
 

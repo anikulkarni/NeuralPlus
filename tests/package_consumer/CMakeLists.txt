@@ -1,4 +1,4 @@
-# Copyright 2026 Aniket Kulkarni
+# Copyright 2026 Aniket Kulkarni and the NeuralPlus contributors
 # SPDX-License-Identifier: Apache-2.0
 
 cmake_minimum_required(VERSION 3.20)

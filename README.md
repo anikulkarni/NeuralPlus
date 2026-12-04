@@ -1,5 +1,5 @@
 <!--
-Copyright 2026 Aniket Kulkarni
+Copyright 2026 Aniket Kulkarni and the NeuralPlus contributors
 SPDX-License-Identifier: Apache-2.0
 -->
 
@@ -250,6 +250,8 @@ signal for RHEL 9, not Red Hat certification. See
 for compiler and platform details.
 
 ## License
+
+Copyright 2026 Aniket Kulkarni and the NeuralPlus contributors.
 
 NeuralPlus is licensed under the
 [Apache License 2.0](https://github.com/anikulkarni/NeuralPlus/blob/main/LICENSE).
