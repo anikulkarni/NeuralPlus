@@ -1516,6 +1516,64 @@ void test_curl_transport_validation() {
 #endif
 }
 
+void test_retry_policy() {
+    int attempts = 0;
+    auto mock = make_shared<MockHttpTransport>([&](const HttpRequest&) {
+        ++attempts;
+        HttpResponse response;
+        response.status = attempts < 3 ? 429 : 200;
+        if (response.status == 429) response.headers.push_back({"Retry-After", "0"});
+        return response;
+    });
+    RetryPolicy policy;
+    policy.max_attempts = 3;
+    policy.initial_delay = milliseconds{0};
+    policy.jitter = false;
+    RetryHttpTransport retry(mock, policy);
+    HttpRequest request;
+    require(retry.send(request).status == 200 && attempts == 3,
+            "retry 429 honors attempt budget");
+
+    attempts = 0;
+    auto unauthorized = make_shared<MockHttpTransport>([&](const HttpRequest&) {
+        ++attempts;
+        HttpResponse response;
+        response.status = 401;
+        return response;
+    });
+    RetryHttpTransport no_auth_retry(unauthorized, policy);
+    require(no_auth_retry.send(request).status == 401 && attempts == 1,
+            "authentication errors are not retried");
+
+    attempts = 0;
+    auto limited = make_shared<MockHttpTransport>([&](const HttpRequest&) {
+        ++attempts;
+        HttpResponse response;
+        response.status = 429;
+        response.headers.push_back({"Retry-After", "60"});
+        return response;
+    });
+    RetryHttpTransport bounded(limited, policy);
+    require(bounded.send(request).status == 429 && attempts == 1,
+            "do not retry sooner than Retry-After");
+
+    attempts = 0;
+    auto transient = make_shared<MockHttpTransport>([&](const HttpRequest&) {
+        ++attempts;
+        if (attempts == 1) throw TransportError("temporary failure");
+        HttpResponse response;
+        response.status = attempts == 2 ? 503 : 200;
+        return response;
+    });
+    RetryHttpTransport transient_retry(transient, policy);
+    require(transient_retry.send(request).status == 200 && attempts == 3,
+            "transport errors and server errors use retry budget");
+    RetryPolicy invalid;
+    invalid.max_attempts = 0;
+    require_throws<ConfigurationError>([&] { RetryHttpTransport rejected(transient, invalid); },
+                                       "zero attempts rejected");
+}
+
 void test_configuration_and_input_validation() {
     ModelDescriptor invalid_model = test_model();
     invalid_model.id.clear();
@@ -1616,6 +1674,7 @@ int main() {
         test_error_trace_payload_policy();
         test_default_tracers();
         test_curl_transport_validation();
+        test_retry_policy();
         test_configuration_and_input_validation();
     } catch (const exception& error) {
         cerr << "core test failure: " << error.what() << '\n';

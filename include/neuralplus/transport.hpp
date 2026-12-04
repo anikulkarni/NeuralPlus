@@ -93,6 +93,37 @@ private:
     HttpTransport& operator=(const HttpTransport&) = delete;
 };
 
+/// Bounded retry policy. Retrying POST requests can incur duplicate charges;
+/// a single attempt is the default until the application explicitly opts in.
+struct RetryPolicy {
+    /// Total attempts, including the initial request.
+    std::size_t max_attempts{1};
+
+    /// Initial exponential-backoff delay.
+    std::chrono::milliseconds initial_delay{250};
+
+    /// Maximum allowed backoff or Retry-After delay.
+    std::chrono::milliseconds max_delay{30000};
+
+    /// Retry transport failures in addition to transient HTTP statuses.
+    bool retry_transport_errors{true};
+
+    /// Randomize exponential delays to avoid synchronized clients.
+    bool jitter{true};
+};
+
+/// Thread-safe retrying decorator for any transport.
+class NEURALPLUS_API RetryHttpTransport final : public HttpTransport {
+public:
+    RetryHttpTransport(std::shared_ptr<HttpTransport> transport, RetryPolicy policy);
+    ~RetryHttpTransport() override;
+    HttpResponse send(const HttpRequest& request) override;
+
+private:
+    std::shared_ptr<HttpTransport> transport_;
+    RetryPolicy policy_;
+};
+
 /// Settings for the built-in libcurl transport.
 struct HttpTransportOptions {
     /// TCP/TLS connection timeout.
