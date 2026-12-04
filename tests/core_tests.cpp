@@ -289,6 +289,10 @@ public:
         return completed_.load(memory_order_acquire);
     }
 
+    void wait_until_done() {
+        if (thread_.joinable()) thread_.join();
+    }
+
 private:
     LoopbackHttpServer(const LoopbackHttpServer&) = delete;
     LoopbackHttpServer& operator=(const LoopbackHttpServer&) = delete;
@@ -1443,6 +1447,7 @@ void test_curl_transport_validation() {
             loopback_transport.send(loopback_request);
         require(response.body == "direct",
                 "loopback HTTP bypasses environment proxy");
+        target.wait_until_done();
         require(target.completed(),
                 "loopback target handled the direct request");
         require(!proxy.completed(),
@@ -1504,6 +1509,7 @@ void test_curl_transport_validation() {
             require(response.get().body == "parallel",
                     "concurrent loopback response body");
         }
+        server.wait_until_done();
         require(server.completed(),
                 "loopback server handled all concurrent requests");
     }
