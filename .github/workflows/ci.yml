@@ -39,8 +39,8 @@ jobs:
             cxx: clang++
             build_type: Release
             shared: "ON"
-          - name: macOS 14 / AppleClang / Release
-            os: macos-14
+          - name: macOS 15 / AppleClang / Release
+            os: macos-15
             cc: clang
             cxx: clang++
             build_type: Release
@@ -54,11 +54,11 @@ jobs:
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes ninja-build libcurl4-openssl-dev
+        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install --yes ninja-build libcurl4-openssl-dev
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install ninja nlohmann-json
+        run: bash .github/scripts/retry.sh brew install ninja nlohmann-json
 
       - name: Show toolchain versions
         run: cmake --version && ${{ matrix.cxx }} --version
@@ -106,7 +106,13 @@ jobs:
           persist-credentials: false
 
       - name: Install dependencies
-        run: vcpkg install curl:x64-windows nlohmann-json:x64-windows
+        run: |
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            vcpkg install curl:x64-windows nlohmann-json:x64-windows
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq 3) { exit $LASTEXITCODE }
+            Start-Sleep -Seconds (5 * $attempt)
+          }
 
       - name: Show CMake version
         run: cmake --version
@@ -149,7 +155,7 @@ jobs:
 
     steps:
       - name: Install build dependencies
-        run: dnf install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
+        run: dnf --setopt=retries=3 install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
 
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -184,16 +190,16 @@ jobs:
         include:
           - name: Debian 12
             image: debian:12
-            install: apt-get update && apt-get install --yes cmake g++ git libcurl4-openssl-dev make xz-utils
+            install: apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install --yes cmake g++ git libcurl4-openssl-dev make xz-utils
           - name: Red Hat UBI 9 compatibility
             image: registry.access.redhat.com/ubi9/ubi:9.6
-            install: dnf install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
+            install: dnf --setopt=retries=3 install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
           - name: Oracle Linux 9
             image: oraclelinux:9
-            install: dnf install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
+            install: dnf --setopt=retries=3 install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
           - name: CentOS Stream 9
             image: quay.io/centos/centos:stream9
-            install: dnf install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
+            install: dnf --setopt=retries=3 install --assumeyes cmake gcc-c++ git libcurl-devel make tar xz
 
     steps:
       - name: Install build dependencies
@@ -221,6 +227,59 @@ jobs:
       - name: Test without provider secrets
         run: ctest --test-dir build --output-on-failure
 
+  sanitizers:
+    name: Address and undefined behavior sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install --yes clang ninja-build libcurl4-openssl-dev
+      - name: Configure
+        env:
+          CC: clang
+          CXX: clang++
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DNEURALPLUS_BUILD_TESTS=ON
+          -DNEURALPLUS_BUILD_EXAMPLES=OFF
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build --output-on-failure
+
+  static-analysis:
+    name: Clang static analyzer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install --yes clang clang-tidy ninja-build libcurl4-openssl-dev
+      - name: Configure
+        env:
+          CC: clang
+          CXX: clang++
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DNEURALPLUS_BUILD_TESTS=OFF
+          -DNEURALPLUS_BUILD_EXAMPLES=OFF
+          '-DCMAKE_CXX_CLANG_TIDY=clang-tidy;--quiet;--checks=-*,clang-analyzer-*;--warnings-as-errors=clang-analyzer-*'
+      - name: Analyze
+        run: cmake --build build --parallel 2
+
   docs:
     name: Doxygen
     runs-on: ubuntu-24.04
@@ -233,7 +292,7 @@ jobs:
           persist-credentials: false
 
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install --yes doxygen libcurl4-openssl-dev ninja-build
+        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install --yes doxygen libcurl4-openssl-dev ninja-build
 
       - name: Show documentation tool versions
         run: cmake --version && doxygen --version
