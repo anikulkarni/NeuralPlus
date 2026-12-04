@@ -15,6 +15,22 @@ namespace models {
 /// OpenAI Responses API model configurations.
 namespace openai {
 
+/// GPT-6.2 Astra configuration for demanding reasoning and engineering work.
+/// @see https://developers.openai.com/api/docs/models/gpt-6.2-astra
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_2_astra();
+
+/// GPT-6.2 Sol configuration for general-purpose and agentic work.
+/// @see https://developers.openai.com/api/docs/models/gpt-6.2-sol
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_2_sol();
+
+/// GPT-6.1 Terra configuration for visual reasoning and computer use.
+/// @see https://developers.openai.com/api/docs/models/gpt-6.1-terra
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_1_terra();
+
+/// GPT-6 Luna configuration for focused, high-volume tasks.
+/// @see https://developers.openai.com/api/docs/models/gpt-6-luna
+[[nodiscard]] NEURALPLUS_API OpenAIConfig gpt_6_luna();
+
 /// Frontier GPT-5.6 configuration for complex professional work.
 ///
 /// @see https://developers.openai.com/api/docs/models/gpt-5.6-sol
@@ -35,7 +51,23 @@ namespace openai {
 /// Anthropic Messages API model configurations.
 namespace anthropic {
 
-/// Highest-capability generally available Claude configuration.
+/// Claude Fable 5.2 configuration for demanding reasoning and agentic work.
+/// @see https://platform.claude.com/docs/en/models/overview
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_fable_5_2();
+
+/// Claude Opus 5.5 configuration for agentic coding and knowledge work.
+/// @see https://platform.claude.com/docs/en/models/overview
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_opus_5_5();
+
+/// Claude Sonnet 5.5 configuration balancing speed and intelligence.
+/// @see https://platform.claude.com/docs/en/models/overview
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_sonnet_5_5();
+
+/// Claude Haiku 5.5 configuration for high-volume, latency-sensitive tasks.
+/// @see https://platform.claude.com/docs/en/models/overview
+[[nodiscard]] NEURALPLUS_API AnthropicConfig claude_haiku_5_5();
+
+/// Claude Fable 5 configuration.
 ///
 /// @see https://platform.claude.com/docs/en/about-claude/models/overview
 [[nodiscard]] NEURALPLUS_API AnthropicConfig claude_fable_5();
@@ -60,7 +92,19 @@ namespace anthropic {
 /// Google Gemini generateContent model configurations.
 namespace gemini {
 
-/// Current stable Gemini Flash configuration for agentic multimodal work.
+/// Gemini 4 Carbon configuration for complex multimodal reasoning.
+/// @see https://aistudio.google.com/docs/models/gemini-4-carbon
+[[nodiscard]] NEURALPLUS_API GeminiConfig gemini_4_carbon();
+
+/// Gemini 4 Neon configuration for fast multimodal work.
+/// @see https://aistudio.google.com/docs/models/gemini-4-neon
+[[nodiscard]] NEURALPLUS_API GeminiConfig gemini_4_neon();
+
+/// Gemini 4 Hydrogen configuration for everyday multimodal work.
+/// @see https://aistudio.google.com/docs/models/gemini-4-hydrogen
+[[nodiscard]] NEURALPLUS_API GeminiConfig gemini_4_hydrogen();
+
+/// Gemini 3.6 Flash configuration for agentic multimodal work.
 ///
 /// @see https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash
 [[nodiscard]] NEURALPLUS_API GeminiConfig gemini_3_6_flash();
