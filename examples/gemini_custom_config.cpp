@@ -6,13 +6,14 @@
 #include <iostream>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Custom Gemini model/configuration using real generateContent\n"
         << "Usage: neuralplus_gemini_custom_config --model ID [options]\n"
         << "  --model ID      Custom, preview, or stable Gemini model ID\n"
@@ -57,9 +58,9 @@ int main(int argc, const char* const* argv) {
             arguments.value_or(
                 "--prompt", "Explain what this custom model is good at."),
             generation);
-        std::cout << response.message.text() << '\n';
+        cout << response.message.text() << '\n';
         return 0;
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

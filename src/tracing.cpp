@@ -21,27 +21,29 @@
 #include <unistd.h>
 #endif
 
+using namespace std;
+using namespace std::chrono;
 using namespace neuralplus;
 
 namespace {
 
-std::string format_timestamp(
-    const std::chrono::system_clock::time_point& timestamp) {
-    const std::time_t time = std::chrono::system_clock::to_time_t(timestamp);
-    std::tm utc{};
+string format_timestamp(
+    const system_clock::time_point& timestamp) {
+    const time_t time = system_clock::to_time_t(timestamp);
+    tm utc{};
 #if defined(_WIN32)
     gmtime_s(&utc, &time);
 #else
     gmtime_r(&time, &utc);
 #endif
     const auto milliseconds =
-        std::chrono::duration_cast<std::chrono::milliseconds>(
+        duration_cast<chrono::milliseconds>(
             timestamp.time_since_epoch()) %
         1000;
 
-    std::ostringstream output;
-    output << std::put_time(&utc, "%Y-%m-%dT%H:%M:%S") << '.'
-           << std::setfill('0') << std::setw(3) << milliseconds.count() << 'Z';
+    ostringstream output;
+    output << put_time(&utc, "%Y-%m-%dT%H:%M:%S") << '.'
+           << setfill('0') << setw(3) << milliseconds.count() << 'Z';
     return output.str();
 }
 
@@ -62,8 +64,8 @@ JsonValue event_json(const TraceEvent& event, bool include_payload) {
     return value;
 }
 
-std::string human_line(const TraceEvent& event) {
-    std::ostringstream output;
+string human_line(const TraceEvent& event) {
+    ostringstream output;
     output << format_timestamp(event.timestamp) << " [" << to_string(event.level)
            << "] " << to_string(event.type);
     if (!event.name.empty()) {
@@ -85,8 +87,8 @@ std::string human_line(const TraceEvent& event) {
 }
 
 #if !defined(_WIN32)
-std::mutex& syslog_mutex() {
-    static std::mutex mutex;
+mutex& syslog_mutex() {
+    static mutex mutex;
     return mutex;
 }
 
@@ -114,14 +116,14 @@ ConsoleTracer::ConsoleTracer() = default;
 ConsoleTracer::~ConsoleTracer() = default;
 
 void ConsoleTracer::record(const TraceEvent& event) {
-    const std::string line = human_line(event);
-    std::lock_guard<std::mutex> lock(mutex_);
-    std::cerr << line << '\n';
+    const string line = human_line(event);
+    lock_guard<mutex> lock(mutex_);
+    cerr << line << '\n';
 }
 
 class FileTracer::Impl final {
 public:
-    Impl(std::string file_path, FileTracerOptions file_options)
+    Impl(string file_path, FileTracerOptions file_options)
         : options(file_options) {
         if (file_path.empty()) {
             throw ConfigurationError("trace file path must not be empty");
@@ -152,11 +154,11 @@ public:
                 static_cast<unsigned long long>(metadata.st_size);
             if (existing_size >
                 static_cast<unsigned long long>(
-                    std::numeric_limits<std::size_t>::max())) {
+                    numeric_limits<size_t>::max())) {
                 (void)::close(descriptor);
                 throw ConfigurationError("trace file is too large");
             }
-            bytes_written = static_cast<std::size_t>(existing_size);
+            bytes_written = static_cast<size_t>(existing_size);
         }
 
         stream = ::fdopen(descriptor, options.append ? "ab" : "wb");
@@ -165,19 +167,19 @@ public:
             throw ConfigurationError("trace file stream could not be opened");
         }
 #else
-        std::ios::openmode mode = std::ios::out | std::ios::binary;
+        ios::openmode mode = ios::out | ios::binary;
         if (options.append) {
-            mode |= std::ios::app;
-            std::ifstream existing(
-                file_path, std::ios::binary | std::ios::ate);
+            mode |= ios::app;
+            ifstream existing(
+                file_path, ios::binary | ios::ate);
             if (existing) {
                 const auto position = existing.tellg();
                 if (position > 0) {
-                    bytes_written = static_cast<std::size_t>(position);
+                    bytes_written = static_cast<size_t>(position);
                 }
             }
         } else {
-            mode |= std::ios::trunc;
+            mode |= ios::trunc;
         }
         stream.open(file_path, mode);
         if (!stream) {
@@ -197,43 +199,43 @@ public:
     FileTracerOptions options;
     std::mutex mutex;
 #if !defined(_WIN32)
-    std::FILE* stream{nullptr};
+    FILE* stream{nullptr};
 #else
-    std::ofstream stream;
+    ofstream stream;
 #endif
-    std::size_t bytes_written{0};
+    size_t bytes_written{0};
 };
 
-FileTracer::FileTracer(std::string path, FileTracerOptions options)
-    : impl_(std::make_unique<Impl>(std::move(path), options)) {}
+FileTracer::FileTracer(string path, FileTracerOptions options)
+    : impl_(make_unique<Impl>(std::move(path), options)) {}
 
 FileTracer::~FileTracer() = default;
 
 void FileTracer::record(const TraceEvent& event) {
-    std::string line = event_json(event, impl_->options.include_payloads).dump();
+    string line = event_json(event, impl_->options.include_payloads).dump();
     line.push_back('\n');
 
-    std::lock_guard<std::mutex> lock(impl_->mutex);
+    lock_guard<mutex> lock(impl_->mutex);
     if (impl_->options.max_bytes != 0 &&
-        line.size() > impl_->options.max_bytes - std::min(
+        line.size() > impl_->options.max_bytes - min(
                           impl_->bytes_written, impl_->options.max_bytes)) {
         throw Error("trace file size limit reached");
     }
 
 #if !defined(_WIN32)
-    const std::size_t written =
-        std::fwrite(line.data(), 1U, line.size(), impl_->stream);
+    const size_t written =
+        fwrite(line.data(), 1U, line.size(), impl_->stream);
     if (written != line.size()) {
         throw Error("trace file write failed");
     }
     if (impl_->options.flush_each_event) {
-        if (std::fflush(impl_->stream) != 0) {
+        if (fflush(impl_->stream) != 0) {
             throw Error("trace file flush failed");
         }
     }
 #else
     impl_->stream.write(
-        line.data(), static_cast<std::streamsize>(line.size()));
+        line.data(), static_cast<streamsize>(line.size()));
     if (impl_->options.flush_each_event) {
         impl_->stream.flush();
     }
@@ -249,17 +251,17 @@ InMemoryTracer::InMemoryTracer() = default;
 InMemoryTracer::~InMemoryTracer() = default;
 
 void InMemoryTracer::record(const TraceEvent& event) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    lock_guard<mutex> lock(mutex_);
     events_.push_back(event);
 }
 
-std::vector<TraceEvent> InMemoryTracer::events() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+vector<TraceEvent> InMemoryTracer::events() const {
+    lock_guard<mutex> lock(mutex_);
     return events_;
 }
 
 void InMemoryTracer::clear() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    lock_guard<mutex> lock(mutex_);
     events_.clear();
 }
 
@@ -273,13 +275,13 @@ FunctionTracer::FunctionTracer(Function function)
 FunctionTracer::~FunctionTracer() = default;
 
 void FunctionTracer::record(const TraceEvent& event) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    lock_guard<mutex> lock(mutex_);
     function_(event);
 }
 
 class SyslogTracer::Impl final {
 public:
-    Impl(std::string value, int requested_facility)
+    Impl(string value, int requested_facility)
         : identity(std::move(value)), facility(requested_facility) {
         if (identity.empty()) {
             throw ConfigurationError("syslog identity must not be empty");
@@ -293,12 +295,12 @@ public:
 #endif
     }
 
-    std::string identity;
+    string identity;
     int facility;
 };
 
-SyslogTracer::SyslogTracer(std::string identity, int facility)
-    : impl_(std::make_unique<Impl>(std::move(identity), facility)) {}
+SyslogTracer::SyslogTracer(string identity, int facility)
+    : impl_(make_unique<Impl>(std::move(identity), facility)) {}
 
 SyslogTracer::~SyslogTracer() = default;
 
@@ -307,9 +309,9 @@ void SyslogTracer::record(const TraceEvent& event) {
     (void)event;
     throw ConfigurationError("SyslogTracer is not supported on Windows");
 #else
-    const std::string line = human_line(event);
-    const std::string identity = JsonValue(impl_->identity).dump();
-    std::lock_guard<std::mutex> lock(syslog_mutex());
+    const string line = human_line(event);
+    const string identity = JsonValue(impl_->identity).dump();
+    lock_guard<mutex> lock(syslog_mutex());
     // Pass the facility on each call and include identity in the message. This
     // avoids changing the process-global openlog(3) identity or closing a
     // connection owned by the embedding application.

@@ -6,13 +6,14 @@
 #include <iostream>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Custom OpenAI-compatible server configuration\n"
         << "Usage: neuralplus_openai_compatible_custom_config [options]\n"
         << "  --base-url URL      Server root, default http://localhost:8000/v1\n"
@@ -60,9 +61,9 @@ int main(int argc, const char* const* argv) {
             arguments.value_or(
                 "--prompt", "Explain what this server model is good at."),
             generation);
-        std::cout << response.message.text() << '\n';
+        cout << response.message.text() << '\n';
         return 0;
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

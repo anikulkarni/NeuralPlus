@@ -15,20 +15,21 @@
 #include <unordered_set>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 
 namespace {
 
-std::string make_run_id() {
-    static std::atomic<unsigned long long> next_id{1};
+string make_run_id() {
+    static atomic<unsigned long long> next_id{1};
     return "run-" +
-           std::to_string(next_id.fetch_add(1, std::memory_order_relaxed));
+           std::to_string(next_id.fetch_add(1, memory_order_relaxed));
 }
 
 TraceEvent make_event(TraceEventType type,
-                      const std::string& session_id,
-                      const std::string& run_id,
-                      std::string name) {
+                      const string& session_id,
+                      const string& run_id,
+                      string name) {
     TraceEvent event;
     event.type = type;
     event.session_id = session_id;
@@ -39,15 +40,15 @@ TraceEvent make_event(TraceEventType type,
 
 void require_json_object(const JsonValue& value, const char* field) {
     if (!value.is_object()) {
-        throw ConfigurationError(std::string(field) + " must be a JSON object");
+        throw ConfigurationError(string(field) + " must be a JSON object");
     }
 }
 
-bool valid_tool_name(const std::string& name) {
+bool valid_tool_name(const string& name) {
     if (name.empty() || name.size() > 64) {
         return false;
     }
-    return std::all_of(name.begin(), name.end(), [](unsigned char character) {
+    return all_of(name.begin(), name.end(), [](unsigned char character) {
         return (character >= 'A' && character <= 'Z') ||
                (character >= 'a' && character <= 'z') ||
                (character >= '0' && character <= '9') ||
@@ -56,7 +57,7 @@ bool valid_tool_name(const std::string& name) {
 }
 
 void validate_schema_definition(const JsonValue& schema,
-                                const std::string& location) {
+                                const string& location) {
     if (!schema.is_object()) {
         throw ConfigurationError(location + " must be a JSON object");
     }
@@ -66,9 +67,9 @@ void validate_schema_definition(const JsonValue& schema,
         if (!type->is_string()) {
             throw ConfigurationError(location + ".type must be a string");
         }
-        static const std::unordered_set<std::string> supported_types{
+        static const unordered_set<string> supported_types{
             "object", "array", "string", "number", "integer", "boolean", "null"};
-        if (supported_types.find(type->get<std::string>()) == supported_types.end()) {
+        if (supported_types.find(type->get<string>()) == supported_types.end()) {
             throw ConfigurationError(location + ".type is not supported");
         }
     }
@@ -92,7 +93,7 @@ void validate_schema_definition(const JsonValue& schema,
             throw ConfigurationError(location + ".required must be an array");
         }
         for (const JsonValue& key : *required) {
-            if (!key.is_string() || key.get_ref<const std::string&>().empty()) {
+            if (!key.is_string() || key.get_ref<const string&>().empty()) {
                 throw ConfigurationError(
                     location + ".required entries must be non-empty strings");
             }
@@ -134,13 +135,13 @@ void validate_tool_spec(const ToolSpec& spec) {
     require_json_object(spec.provider_options, "tool provider_options");
     const auto root_type = spec.input_schema.find("type");
     if (root_type == spec.input_schema.end() ||
-        root_type->get<std::string>() != "object") {
+        root_type->get<string>() != "object") {
         throw ConfigurationError(
             "tool '" + spec.name + "' input_schema root type must be object");
     }
 }
 
-bool value_has_type(const JsonValue& value, const std::string& type) {
+bool value_has_type(const JsonValue& value, const string& type) {
     if (type == "object") {
         return value.is_object();
     }
@@ -165,9 +166,9 @@ bool value_has_type(const JsonValue& value, const std::string& type) {
     return false;
 }
 
-std::string validate_value_against_schema(const JsonValue& value,
+string validate_value_against_schema(const JsonValue& value,
                                           const JsonValue& schema,
-                                          const std::string& path) {
+                                          const string& path) {
     // nlohmann::json is a JSON value library rather than a JSON Schema
     // implementation. The loop deliberately validates the portable subset the
     // SDK advertises (type/properties/required/items/enum/additionalProperties)
@@ -175,7 +176,7 @@ std::string validate_value_against_schema(const JsonValue& value,
     // https://json.nlohmann.me/api/basic_json/
     const auto type = schema.find("type");
     if (type != schema.end()) {
-        const std::string expected = type->get<std::string>();
+        const string expected = type->get<string>();
         if (!value_has_type(value, expected)) {
             return path + " must be " + expected;
         }
@@ -183,7 +184,7 @@ std::string validate_value_against_schema(const JsonValue& value,
 
     const auto enumeration = schema.find("enum");
     if (enumeration != schema.end() &&
-        std::find(enumeration->begin(), enumeration->end(), value) ==
+        find(enumeration->begin(), enumeration->end(), value) ==
             enumeration->end()) {
         return path + " is not one of the allowed enum values";
     }
@@ -192,7 +193,7 @@ std::string validate_value_against_schema(const JsonValue& value,
         const auto required = schema.find("required");
         if (required != schema.end()) {
             for (const JsonValue& required_name : *required) {
-                const std::string name = required_name.get<std::string>();
+                const string name = required_name.get<string>();
                 if (value.find(name) == value.end()) {
                     return path + "." + name + " is required";
                 }
@@ -208,7 +209,7 @@ std::string validate_value_against_schema(const JsonValue& value,
                 if (argument == value.end()) {
                     continue;
                 }
-                const std::string error = validate_value_against_schema(
+                const string error = validate_value_against_schema(
                     *argument, iterator.value(), path + "." + iterator.key());
                 if (!error.empty()) {
                     return error;
@@ -230,7 +231,7 @@ std::string validate_value_against_schema(const JsonValue& value,
                     return path + "." + iterator.key() + " is not allowed";
                 }
                 if (additional->is_object()) {
-                    const std::string error =
+                    const string error =
                         validate_value_against_schema(
                             iterator.value(),
                             *additional,
@@ -246,8 +247,8 @@ std::string validate_value_against_schema(const JsonValue& value,
     if (value.is_array()) {
         const auto items = schema.find("items");
         if (items != schema.end()) {
-            for (std::size_t index = 0; index < value.size(); ++index) {
-                const std::string error = validate_value_against_schema(
+            for (size_t index = 0; index < value.size(); ++index) {
+                const string error = validate_value_against_schema(
                     value[index],
                     *items,
                     path + "[" + std::to_string(index) + "]");
@@ -261,11 +262,11 @@ std::string validate_value_against_schema(const JsonValue& value,
     return {};
 }
 
-void add_count(std::optional<std::size_t>& total,
-               const std::optional<std::size_t>& value,
+void add_count(optional<size_t>& total,
+               const optional<size_t>& value,
                bool first_value) {
     if (!value) {
-        total = std::nullopt;
+        total = nullopt;
         return;
     }
     if (first_value) {
@@ -275,8 +276,8 @@ void add_count(std::optional<std::size_t>& total,
     if (!total) {
         return;
     }
-    const std::size_t current = *total;
-    if (*value > std::numeric_limits<std::size_t>::max() - current) {
+    const size_t current = *total;
+    if (*value > numeric_limits<size_t>::max() - current) {
         throw ProviderError("token usage overflow", Provider::custom, 0);
     }
     total = current + *value;
@@ -297,8 +298,8 @@ void add_usage(TokenUsage& total,
     add_count(total.reasoning_tokens, value.reasoning_tokens, first_value);
 }
 
-std::string output_text(const ToolOutput& output) {
-    std::string result;
+string output_text(const ToolOutput& output) {
+    string result;
     for (const Content& content : output.contents) {
         if (content.type() == ContentType::text) {
             result += content.value();
@@ -332,7 +333,7 @@ AIClient::AIClient(ModelDescriptor model, const ClientOptions& options)
             "max_tool_calls_per_generation must be greater than zero");
     }
 
-    for (const std::shared_ptr<Tracer>& tracer : options_.tracers) {
+    for (const shared_ptr<Tracer>& tracer : options_.tracers) {
         if (!tracer) {
             throw ConfigurationError("tracers must not contain null");
         }
@@ -340,7 +341,7 @@ AIClient::AIClient(ModelDescriptor model, const ClientOptions& options)
 
     tools_.reserve(options_.tools.size());
     tool_specs_.reserve(options_.tools.size());
-    for (const std::shared_ptr<Tool>& tool : options_.tools) {
+    for (const shared_ptr<Tool>& tool : options_.tools) {
         if (!tool) {
             throw ConfigurationError("tools must not contain null");
         }
@@ -359,7 +360,7 @@ AIClient::AIClient(ModelDescriptor model, const ClientOptions& options)
             "tools were configured for a model that does not advertise tool support");
     }
 
-    std::sort(tool_specs_.begin(),
+    sort(tool_specs_.begin(),
               tool_specs_.end(),
               [](const ToolSpec& left, const ToolSpec& right) {
                   return left.name < right.name;
@@ -377,20 +378,20 @@ AIResponse AIClient::generate(Session& session,
                               const GenerateOptions& options) {
     validate_input(input);
     if (options.temperature &&
-        (!std::isfinite(*options.temperature) || *options.temperature < 0.0)) {
-        throw std::invalid_argument(
+        (!isfinite(*options.temperature) || *options.temperature < 0.0)) {
+        throw invalid_argument(
             "temperature must be finite and greater than or equal to zero");
     }
     if (options.max_output_tokens && *options.max_output_tokens == 0) {
-        throw std::invalid_argument("max_output_tokens must be greater than zero");
+        throw invalid_argument("max_output_tokens must be greater than zero");
     }
     if (!options.provider_options.is_object()) {
-        throw std::invalid_argument("provider_options must be a JSON object");
+        throw invalid_argument("provider_options must be a JSON object");
     }
 
     auto lease = session.acquire();
     (void)lease;
-    const std::string run_id = make_run_id();
+    const string run_id = make_run_id();
 
     TraceEvent generation_start =
         make_event(TraceEventType::generation_start,
@@ -406,10 +407,10 @@ AIResponse AIClient::generate(Session& session,
     session.append_from_client(input);
 
     TokenUsage cumulative_usage;
-    std::size_t cumulative_tool_calls = 0;
+    size_t cumulative_tool_calls = 0;
 
     try {
-        for (std::size_t round = 1;
+        for (size_t round = 1;
              round <= options_.max_model_rounds;
              ++round) {
             AIRequest request;
@@ -445,10 +446,10 @@ AIResponse AIClient::generate(Session& session,
                     response.provider_request_id);
             }
 
-            const std::vector<ToolCall>& calls = response.message.tool_calls();
+            const vector<ToolCall>& calls = response.message.tool_calls();
             if (calls.size() >
                 options_.max_tool_calls_per_generation -
-                    std::min(cumulative_tool_calls,
+                    min(cumulative_tool_calls,
                              options_.max_tool_calls_per_generation)) {
                 throw ProviderError(
                     "provider requested more tool calls than the configured "
@@ -458,7 +459,7 @@ AIResponse AIClient::generate(Session& session,
                     "tool_call_limit",
                     response.provider_request_id);
             }
-            std::unordered_set<std::string> call_ids;
+            unordered_set<string> call_ids;
             for (const ToolCall& call : calls) {
                 if (call.id.empty() || call.name.empty()) {
                     throw ProviderError(
@@ -539,7 +540,7 @@ AIResponse AIClient::generate(Session& session,
                 continue;
             }
 
-            std::vector<ToolExecution> executions =
+            vector<ToolExecution> executions =
                 execute_tools(session, run_id, calls);
             cumulative_tool_calls += executions.size();
 
@@ -582,7 +583,7 @@ AIResponse AIClient::generate(Session& session,
 
         throw MaxRoundsError(
             "maximum model rounds exceeded without a final response");
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         TraceEvent event =
             make_event(TraceEventType::error, session.id(), run_id, model_.id);
         event.level = TraceLevel::error;
@@ -606,7 +607,7 @@ AIResponse AIClient::generate(Session& session,
 }
 
 AIResponse AIClient::generate(Session& session,
-                              const std::string& input,
+                              const string& input,
                               const GenerateOptions& options) {
     return generate(session, Message::user(input), options);
 }
@@ -617,14 +618,14 @@ AIResponse AIClient::generate(const Message& input,
     return generate(session, input, options);
 }
 
-AIResponse AIClient::generate(const std::string& input,
+AIResponse AIClient::generate(const string& input,
                               const GenerateOptions& options) {
     Session session;
     return generate(session, Message::user(input), options);
 }
 
 void AIClient::trace(const TraceEvent& event) const noexcept {
-    for (const std::shared_ptr<Tracer>& tracer : options_.tracers) {
+    for (const shared_ptr<Tracer>& tracer : options_.tracers) {
         try {
             tracer->record(event);
         } catch (...) {
@@ -633,11 +634,11 @@ void AIClient::trace(const TraceEvent& event) const noexcept {
     }
 }
 
-std::vector<AIClient::ToolExecution>
+vector<AIClient::ToolExecution>
 AIClient::execute_tools(Session& session,
-                        const std::string& run_id,
-                        const std::vector<ToolCall>& calls) const {
-    std::vector<ToolExecution> results;
+                        const string& run_id,
+                        const vector<ToolCall>& calls) const {
+    vector<ToolExecution> results;
     results.reserve(calls.size());
 
     if (!options_.parallel_tool_calls || calls.size() < 2) {
@@ -647,38 +648,38 @@ AIClient::execute_tools(Session& session,
         return results;
     }
 
-    const std::size_t parallelism =
-        std::min(options_.max_parallel_tool_calls, calls.size());
-    std::vector<std::future<ToolExecution>> futures;
+    const size_t parallelism =
+        min(options_.max_parallel_tool_calls, calls.size());
+    vector<future<ToolExecution>> futures;
     futures.reserve(parallelism);
 
     // Provider output is untrusted. Execute bounded batches so one response
     // cannot create an unbounded number of threads. Results are collected in
     // request order before the next batch starts.
-    for (std::size_t offset = 0; offset < calls.size();
+    for (size_t offset = 0; offset < calls.size();
          offset += parallelism) {
         futures.clear();
-        const std::size_t end =
-            std::min(offset + parallelism, calls.size());
-        std::size_t launched = 0;
+        const size_t end =
+            min(offset + parallelism, calls.size());
+        size_t launched = 0;
         try {
-            for (std::size_t index = offset; index < end; ++index) {
+            for (size_t index = offset; index < end; ++index) {
                 const ToolCall call = calls[index];
-                futures.push_back(std::async(
-                    std::launch::async,
+                futures.push_back(async(
+                    launch::async,
                     [this, &session, run_id, call] {
                         return execute_tool(session, run_id, call);
                     }));
                 ++launched;
             }
-        } catch (const std::system_error&) {
+        } catch (const system_error&) {
             // Thread creation can fail under process resource pressure. Wait
             // for work that already started, then complete the unlaunched
             // calls synchronously so every execution remains observable.
-            for (std::future<ToolExecution>& future : futures) {
+            for (future<ToolExecution>& future : futures) {
                 results.push_back(future.get());
             }
-            for (std::size_t index = offset + launched;
+            for (size_t index = offset + launched;
                  index < calls.size();
                  ++index) {
                 results.push_back(
@@ -686,7 +687,7 @@ AIClient::execute_tools(Session& session,
             }
             return results;
         }
-        for (std::future<ToolExecution>& future : futures) {
+        for (future<ToolExecution>& future : futures) {
             results.push_back(future.get());
         }
     }
@@ -695,7 +696,7 @@ AIClient::execute_tools(Session& session,
 
 AIClient::ToolExecution
 AIClient::execute_tool(Session& session,
-                       const std::string& run_id,
+                       const string& run_id,
                        const ToolCall& call) const {
     TraceEvent tool_start =
         make_event(TraceEventType::tool_start,
@@ -706,7 +707,7 @@ AIClient::execute_tool(Session& session,
     trace(tool_start);
 
     ToolOutput output;
-    std::string internal_diagnostic;
+    string internal_diagnostic;
     const auto tool = tools_.find(call.name);
     if (tool == tools_.end()) {
         output = ToolOutput::error("unknown tool: " + call.name);
@@ -715,7 +716,7 @@ AIClient::execute_tool(Session& session,
             "invalid JSON arguments for tool '" + call.name + "': " +
             call.raw_arguments);
     } else {
-        const std::string validation_error = validate_value_against_schema(
+        const string validation_error = validate_value_against_schema(
             call.arguments, tool->second.spec.input_schema, "$");
         if (!validation_error.empty()) {
             output = ToolOutput::error(
@@ -725,7 +726,7 @@ AIClient::execute_tool(Session& session,
             try {
                 ToolContext context(
                     session.id(), run_id, call.id, session.state());
-                std::lock_guard<std::recursive_mutex> invocation_lock(
+                lock_guard<recursive_mutex> invocation_lock(
                     tool->second.implementation->invocation_mutex_);
                 output =
                     tool->second.implementation->invoke(context, call.arguments);
@@ -733,7 +734,7 @@ AIClient::execute_tool(Session& session,
                     output = ToolOutput::error(
                         "tool '" + call.name + "' returned no content");
                 }
-            } catch (const std::exception& error) {
+            } catch (const exception& error) {
                 internal_diagnostic = error.what();
                 output = ToolOutput::error(
                     "tool '" + call.name + "' failed");
@@ -765,45 +766,45 @@ AIClient::execute_tool(Session& session,
 
 void AIClient::validate_input(const Message& input) const {
     if (input.role() != Role::user) {
-        throw std::invalid_argument("generate input must have user role");
+        throw invalid_argument("generate input must have user role");
     }
     if (input.contents().empty()) {
-        throw std::invalid_argument("generate input must contain content");
+        throw invalid_argument("generate input must contain content");
     }
 
     for (const Content& content : input.contents()) {
         switch (content.type()) {
             case ContentType::text:
                 if (!model_.capabilities.text_input) {
-                    throw std::invalid_argument(
+                    throw invalid_argument(
                         "model does not support text input");
                 }
                 if (content.value().empty()) {
-                    throw std::invalid_argument(
+                    throw invalid_argument(
                         "text input must not be empty");
                 }
                 break;
             case ContentType::image:
                 if (!model_.capabilities.image_input) {
-                    throw std::invalid_argument(
+                    throw invalid_argument(
                         "model does not support image input");
                 }
                 break;
             case ContentType::audio:
                 if (!model_.capabilities.audio_input) {
-                    throw std::invalid_argument(
+                    throw invalid_argument(
                         "model does not support audio input");
                 }
                 break;
             case ContentType::file:
                 if (!model_.capabilities.file_input) {
-                    throw std::invalid_argument(
+                    throw invalid_argument(
                         "model does not support file input");
                 }
                 break;
             case ContentType::extension:
                 if (content.provider() != to_string(model_.provider)) {
-                    throw std::invalid_argument(
+                    throw invalid_argument(
                         "content extension does not match the configured provider");
                 }
                 break;
@@ -824,6 +825,6 @@ FunctionAIClient::FunctionAIClient(ModelDescriptor model,
 FunctionAIClient::~FunctionAIClient() = default;
 
 AIResponse FunctionAIClient::generate_once(const AIRequest& request) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    lock_guard<mutex> lock(mutex_);
     return function_(request);
 }

@@ -9,12 +9,13 @@
 #include <string>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 
 namespace {
 
 AIResponse demo_model(const AIRequest& request) {
-    std::string latest_tool_output;
+    string latest_tool_output;
     for (const Message& message : request.messages) {
         if (message.role() == Role::tool) {
             latest_tool_output = message.text();
@@ -57,7 +58,7 @@ int main() {
         {"required", {"delta"}},
     };
 
-    auto increment = std::make_shared<FunctionTool>(
+    auto increment = make_shared<FunctionTool>(
         std::move(spec),
         [](ToolContext& context, const JsonValue& arguments) {
             const int delta = arguments.at("delta").get<int>();
@@ -69,7 +70,7 @@ int main() {
 
     ClientOptions options;
     options.tools = {increment};
-    options.tracers = {std::make_shared<ConsoleTracer>()};
+    options.tracers = {make_shared<ConsoleTracer>()};
 
     ModelDescriptor model;
     model.provider = Provider::custom;
@@ -84,9 +85,9 @@ int main() {
         client.generate(session, "Increment the counter by two and three.");
 
     const int counter = session.state().get<int>("counter").value_or(-1);
-    std::cout << response.message.text() << '\n';
-    std::cout << "Session counter: " << counter << '\n';
-    std::cout << "Model rounds: " << response.model_rounds
+    cout << response.message.text() << '\n';
+    cout << "Session counter: " << counter << '\n';
+    cout << "Model rounds: " << response.model_rounds
               << ", tool calls: " << response.tool_calls << '\n';
 
     return counter == 5 ? EXIT_SUCCESS : EXIT_FAILURE;

@@ -6,6 +6,8 @@
 
 #include "../provider_common.hpp"
 
+using namespace neuralplus::provider_detail;
+using namespace std;
 using namespace neuralplus;
 
 namespace {
@@ -13,7 +15,7 @@ namespace {
 [[nodiscard]] bool has_native_anthropic_content(const Message& message) {
     const auto& metadata = message.provider_metadata();
     return metadata.is_object() &&
-           provider_detail::string_field(metadata, "provider") == "anthropic" &&
+           string_field(metadata, "provider") == "anthropic" &&
            metadata.contains("content") && metadata["content"].is_array();
 }
 
@@ -32,9 +34,9 @@ namespace {
                 {"type", "image"},
                 {"source", JsonValue{{"type", "base64"},
                                      {"media_type", content.media_type()},
-                                     {"data", provider_detail::base64_encode(content.bytes())}}}};
+                                     {"data", base64_encode(content.bytes())}}}};
         }
-        provider_detail::throw_unsupported_content(Provider::anthropic, content);
+        throw_unsupported_content(Provider::anthropic, content);
     }
 
     if (content.type() == ContentType::file) {
@@ -50,7 +52,7 @@ namespace {
                 {"type", "base64"},
                 {"media_type", "application/pdf"},
                 {"data",
-                 provider_detail::base64_encode(content.bytes())},
+                 base64_encode(content.bytes())},
             };
         } else {
             throw ProviderError(
@@ -75,7 +77,7 @@ namespace {
         return content.provider_data();
     }
 
-    provider_detail::throw_unsupported_content(Provider::anthropic, content);
+    throw_unsupported_content(Provider::anthropic, content);
 }
 
 [[nodiscard]] JsonValue anthropic_content(const Message& message) {
@@ -86,9 +88,9 @@ namespace {
     return blocks;
 }
 
-void append_anthropic_turn(JsonValue& messages, std::string_view role, JsonValue blocks) {
+void append_anthropic_turn(JsonValue& messages, string_view role, JsonValue blocks) {
     if (!messages.empty() && messages.back().is_object() &&
-        provider_detail::string_field(messages.back(), "role") == role &&
+        string_field(messages.back(), "role") == role &&
         messages.back().contains("content") && messages.back()["content"].is_array()) {
         for (auto& block : blocks) {
             messages.back()["content"].push_back(std::move(block));
@@ -135,8 +137,8 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
     append_anthropic_turn(messages, "user", std::move(blocks));
 }
 
-[[nodiscard]] std::string anthropic_system_instruction(const AIRequest& request) {
-    std::string system = request.system_message.value_or("");
+[[nodiscard]] string anthropic_system_instruction(const AIRequest& request) {
+    string system = request.system_message.value_or("");
     for (const auto& message : request.messages) {
         if (message.role() != Role::system || message.text().empty()) {
             continue;
@@ -151,7 +153,7 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
 
 [[nodiscard]] JsonValue make_anthropic_request(const AnthropicConfig& config,
                                                const AIRequest& request) {
-    JsonValue body = provider_detail::merged_provider_options(config.model.provider_options,
+    JsonValue body = merged_provider_options(config.model.provider_options,
                                                               request.options.provider_options);
     body["model"] = config.model.id;
     // The normalized client consumes one complete JSON response. Anthropic
@@ -196,25 +198,25 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
     return body;
 }
 
-[[noreturn]] void throw_anthropic_http_error(const HttpResponse& response, std::string request_id) {
+[[noreturn]] void throw_anthropic_http_error(const HttpResponse& response, string request_id) {
     const JsonValue parsed = JsonValue::parse(response.body, nullptr, false);
-    std::string message;
-    std::string code;
+    string message;
+    string code;
     if (!parsed.is_discarded() && parsed.is_object()) {
         if (request_id.empty()) {
-            request_id = provider_detail::string_field(parsed, "request_id");
+            request_id = string_field(parsed, "request_id");
         }
         const auto error = parsed.find("error");
         if (error != parsed.end() && error->is_object()) {
-            message = provider_detail::string_field(*error, "message");
-            code = provider_detail::string_field(*error, "type");
+            message = string_field(*error, "message");
+            code = string_field(*error, "type");
         }
     }
-    provider_detail::throw_provider_error(Provider::anthropic, response, std::move(message),
+    throw_provider_error(Provider::anthropic, response, std::move(message),
                                           std::move(code), std::move(request_id));
 }
 
-[[nodiscard]] FinishReason anthropic_finish_reason(std::string_view reason, bool has_tool_calls) {
+[[nodiscard]] FinishReason anthropic_finish_reason(string_view reason, bool has_tool_calls) {
     if (has_tool_calls || reason == "tool_use") {
         return FinishReason::tool_calls;
     }
@@ -231,15 +233,15 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
 }
 
 [[nodiscard]] AIResponse parse_anthropic_response(const HttpResponse& response) {
-    std::string request_id = provider_detail::response_request_id(response, {"request-id"});
-    if (!provider_detail::successful_status(response.status)) {
+    string request_id = response_request_id(response, {"request-id"});
+    if (!successful_status(response.status)) {
         throw_anthropic_http_error(response, std::move(request_id));
     }
 
     const JsonValue body =
-        provider_detail::parse_response_json(response, Provider::anthropic, request_id);
+        parse_response_json(response, Provider::anthropic, request_id);
     if (request_id.empty()) {
-        request_id = provider_detail::string_field(body, "id");
+        request_id = string_field(body, "id");
     }
     const auto body_content = body.find("content");
     if (body_content == body.end() || !body_content->is_array()) {
@@ -252,8 +254,8 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
     }
     const JsonValue native_content = *body_content;
 
-    std::vector<Content> contents;
-    std::vector<ToolCall> calls;
+    vector<Content> contents;
+    vector<ToolCall> calls;
 
     // https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
     // {"type":"tool_use","id":"t1","input":{"city":"Paris"}} becomes a
@@ -276,7 +278,7 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
                 "malformed_response",
                 request_id);
         }
-        const auto type = provider_detail::string_field(block, "type");
+        const auto type = string_field(block, "type");
         if (type == "text") {
             const auto text = block.find("text");
             if (text == block.end() || !text->is_string()) {
@@ -287,7 +289,7 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
                     "malformed_response",
                     request_id);
             }
-            contents.push_back(Content::text(text->get<std::string>()));
+            contents.push_back(Content::text(text->get<string>()));
             continue;
         }
         if (type == "tool_use") {
@@ -295,9 +297,9 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
             const auto name = block.find("name");
             const auto input = block.find("input");
             if (id == block.end() || !id->is_string() ||
-                id->get_ref<const std::string&>().empty() ||
+                id->get_ref<const string&>().empty() ||
                 name == block.end() || !name->is_string() ||
-                name->get_ref<const std::string&>().empty() ||
+                name->get_ref<const string&>().empty() ||
                 input == block.end() || !input->is_object()) {
                 throw ProviderError(
                     "Anthropic tool_use content requires non-empty string id "
@@ -308,8 +310,8 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
                     request_id);
             }
             ToolCall call;
-            call.id = id->get<std::string>();
-            call.name = name->get<std::string>();
+            call.id = id->get<string>();
+            call.name = name->get<string>();
             call.arguments = *input;
             call.raw_arguments = call.arguments.dump();
             call.arguments_valid = true;
@@ -324,35 +326,35 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
     message.set_provider_metadata(
         JsonValue{{"provider", "anthropic"}, {"content", native_content}});
     AIResponse result(std::move(message));
-    const std::string stop_reason =
-        provider_detail::string_field(body, "stop_reason");
+    const string stop_reason =
+        string_field(body, "stop_reason");
     result.finish_reason = anthropic_finish_reason(
         stop_reason, !result.message.tool_calls().empty());
     // https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
     // pause_turn means a server-tool loop reached its per-request limit. The
     // assistant content must be replayed unchanged in another provider round.
     result.requires_continuation = stop_reason == "pause_turn";
-    result.provider_model = provider_detail::string_field(body, "model");
+    result.provider_model = string_field(body, "model");
     result.provider_request_id = std::move(request_id);
 
     const auto usage = body.find("usage");
     if (usage != body.end() && usage->is_object()) {
         const auto uncached_input =
-            provider_detail::size_field(*usage, "input_tokens");
-        const auto cache_creation = provider_detail::size_field(
+            size_field(*usage, "input_tokens");
+        const auto cache_creation = size_field(
             *usage, "cache_creation_input_tokens");
-        const auto cache_read = provider_detail::size_field(
+        const auto cache_read = size_field(
             *usage, "cache_read_input_tokens");
-        result.usage.output_tokens = provider_detail::size_field(*usage, "output_tokens");
+        result.usage.output_tokens = size_field(*usage, "output_tokens");
         result.usage.cached_input_tokens = cache_read;
         result.usage.cache_creation_input_tokens = cache_creation;
 
         if (uncached_input.has_value()) {
-            std::size_t total_input = *uncached_input;
+            size_t total_input = *uncached_input;
             for (const auto& count : {cache_creation, cache_read}) {
                 if (count.has_value()) {
                     if (*count >
-                        std::numeric_limits<std::size_t>::max() -
+                        numeric_limits<size_t>::max() -
                             total_input) {
                         throw ProviderError(
                             "Anthropic token usage overflow",
@@ -370,7 +372,7 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
         if (result.usage.input_tokens.has_value() &&
             result.usage.output_tokens.has_value() &&
             *result.usage.output_tokens <=
-                std::numeric_limits<std::size_t>::max() -
+                numeric_limits<size_t>::max() -
                     *result.usage.input_tokens) {
             result.usage.total_tokens =
                 *result.usage.input_tokens + *result.usage.output_tokens;
@@ -379,7 +381,7 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
         const auto output_details = usage->find("output_tokens_details");
         if (output_details != usage->end() &&
             output_details->is_object()) {
-            result.usage.reasoning_tokens = provider_detail::size_field(
+            result.usage.reasoning_tokens = size_field(
                 *output_details, "thinking_tokens");
         }
     }
@@ -393,11 +395,11 @@ class AnthropicClient::Impl {
    public:
     Impl(AnthropicConfig config, const ClientOptions& options)
         : config_(std::move(config)),
-          endpoint_(provider_detail::join_url(config_.base_url, "/v1/messages")),
-          transport_(provider_detail::resolve_transport(options)),
-          api_key_(provider_detail::resolve_required_credential(
+          endpoint_(join_url(config_.base_url, "/v1/messages")),
+          transport_(resolve_transport(options)),
+          api_key_(resolve_required_credential(
               config_.api_key, {"ANTHROPIC_API_KEY"}, "Anthropic")) {
-        provider_detail::validate_provider(config_.model, Provider::anthropic);
+        validate_provider(config_.model, Provider::anthropic);
         config_.api_key.reset();
         if (config_.api_version.empty()) {
             throw ConfigurationError("Anthropic API version cannot be empty");
@@ -417,34 +419,34 @@ class AnthropicClient::Impl {
             {"anthropic-version", config_.api_version},
             {"Content-Type", "application/json"},
         };
-        provider_detail::apply_extra_headers(http_request.headers, config_.extra_headers);
+        apply_extra_headers(http_request.headers, config_.extra_headers);
         http_request.body = make_anthropic_request(config_, request).dump();
-        const auto sensitive_values = provider_detail::collect_sensitive_values(
+        const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {api_key_});
         try {
             HttpResponse response = transport_->send(http_request);
-            provider_detail::redact_sensitive_response(
+            redact_sensitive_response(
                 response, sensitive_values);
             return parse_anthropic_response(response);
         } catch (const ProviderError& error) {
-            provider_detail::throw_redacted_provider_error(
+            throw_redacted_provider_error(
                 error, sensitive_values);
         }
     }
 
    private:
     AnthropicConfig config_;
-    std::string endpoint_;
-    std::shared_ptr<HttpTransport> transport_;
-    std::string api_key_;
+    string endpoint_;
+    shared_ptr<HttpTransport> transport_;
+    string api_key_;
 };
 
-AnthropicConfig::AnthropicConfig(std::string model_id)
-    : model(provider_detail::make_model_descriptor(Provider::anthropic, std::move(model_id))) {}
+AnthropicConfig::AnthropicConfig(string model_id)
+    : model(make_model_descriptor(Provider::anthropic, std::move(model_id))) {}
 
 AnthropicClient::AnthropicClient(AnthropicConfig config, const ClientOptions& options)
     : AIClient(config.model, options),
-      impl_(std::make_unique<Impl>(std::move(config), options)) {}
+      impl_(make_unique<Impl>(std::move(config), options)) {}
 
 AnthropicClient::~AnthropicClient() = default;
 
@@ -452,7 +454,7 @@ AIResponse AnthropicClient::generate_once(const AIRequest& request) {
     return impl_->generate(request);
 }
 
-std::unique_ptr<AIClient> neuralplus::make_client(AnthropicConfig config,
+unique_ptr<AIClient> neuralplus::make_client(AnthropicConfig config,
                                                   const ClientOptions& options) {
-    return std::make_unique<AnthropicClient>(std::move(config), options);
+    return make_unique<AnthropicClient>(std::move(config), options);
 }

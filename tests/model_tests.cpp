@@ -8,20 +8,24 @@
 #include <stdexcept>
 #include <string>
 
+using namespace neuralplus::models::anthropic;
+using namespace neuralplus::models::gemini;
+using namespace neuralplus::models::openai;
+using namespace std;
 using namespace neuralplus;
 
 namespace {
 
-void require(bool condition, const std::string& message) {
+void require(bool condition, const string& message) {
     if (!condition) {
-        throw std::runtime_error(message);
+        throw runtime_error(message);
     }
 }
 
 void require_common(const ModelDescriptor& model,
                     Provider provider,
-                    const std::string& id,
-                    std::size_t context_window) {
+                    const string& id,
+                    size_t context_window) {
     require(model.provider == provider, id + " provider");
     require(model.id == id, id + " id");
     require(!model.display_name.empty(), id + " display name");
@@ -45,7 +49,7 @@ void test_openai_models() {
     require(text_only.text_output,
             "reset model capabilities preserve text output");
 
-    const OpenAIConfig sol = models::openai::gpt_5_6_sol();
+    const OpenAIConfig sol = gpt_5_6_sol();
     require_common(sol.model,
                    Provider::openai,
                    "gpt-5.6-sol",
@@ -53,13 +57,13 @@ void test_openai_models() {
     require(sol.model.capabilities.file_input, "GPT-5.6 Sol file input");
     require(!sol.api_key.has_value(), "GPT-5.6 Sol key remains unset");
 
-    const OpenAIConfig terra = models::openai::gpt_5_6_terra();
+    const OpenAIConfig terra = gpt_5_6_terra();
     require_common(terra.model,
                    Provider::openai,
                    "gpt-5.6-terra",
                    1050000U);
 
-    const OpenAIConfig luna = models::openai::gpt_5_6_luna();
+    const OpenAIConfig luna = gpt_5_6_luna();
     require_common(luna.model,
                    Provider::openai,
                    "gpt-5.6-luna",
@@ -68,7 +72,7 @@ void test_openai_models() {
 
 void test_anthropic_models() {
     const AnthropicConfig fable =
-        models::anthropic::claude_fable_5();
+        claude_fable_5();
     require_common(fable.model,
                    Provider::anthropic,
                    "claude-fable-5",
@@ -79,21 +83,21 @@ void test_anthropic_models() {
             "Claude safe default output remains bounded");
 
     const AnthropicConfig opus =
-        models::anthropic::claude_opus_4_8();
+        claude_opus_4_8();
     require_common(opus.model,
                    Provider::anthropic,
                    "claude-opus-4-8",
                    1000000U);
 
     const AnthropicConfig sonnet =
-        models::anthropic::claude_sonnet_5();
+        claude_sonnet_5();
     require_common(sonnet.model,
                    Provider::anthropic,
                    "claude-sonnet-5",
                    1000000U);
 
     const AnthropicConfig haiku =
-        models::anthropic::claude_haiku_4_5();
+        claude_haiku_4_5();
     require_common(haiku.model,
                    Provider::anthropic,
                    "claude-haiku-4-5-20251001",
@@ -101,7 +105,7 @@ void test_anthropic_models() {
 }
 
 void require_gemini(const GeminiConfig& config,
-                    const std::string& id) {
+                    const string& id) {
     require_common(config.model,
                    Provider::gemini,
                    id,
@@ -113,13 +117,13 @@ void require_gemini(const GeminiConfig& config,
 }
 
 void test_gemini_models() {
-    require_gemini(models::gemini::gemini_3_6_flash(),
+    require_gemini(gemini_3_6_flash(),
                    "gemini-3.6-flash");
-    require_gemini(models::gemini::gemini_3_5_flash(),
+    require_gemini(gemini_3_5_flash(),
                    "gemini-3.5-flash");
-    require_gemini(models::gemini::gemini_3_5_flash_lite(),
+    require_gemini(gemini_3_5_flash_lite(),
                    "gemini-3.5-flash-lite");
-    require_gemini(models::gemini::gemini_2_5_pro(),
+    require_gemini(gemini_2_5_pro(),
                    "gemini-2.5-pro");
 }
 
@@ -130,10 +134,10 @@ int main() {
         test_openai_models();
         test_anthropic_models();
         test_gemini_models();
-        std::cout << "model tests passed\n";
+        cout << "model tests passed\n";
         return EXIT_SUCCESS;
-    } catch (const std::exception& error) {
-        std::cerr << "model test failure: " << error.what() << '\n';
+    } catch (const exception& error) {
+        cerr << "model test failure: " << error.what() << '\n';
         return EXIT_FAILURE;
     }
 }

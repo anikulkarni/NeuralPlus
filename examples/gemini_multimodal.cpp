@@ -6,13 +6,15 @@
 #include <iostream>
 #include <utility>
 
+using namespace neuralplus::models::gemini;
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Gemini image/audio/video/file input using real generateContent\n"
         << "Usage: neuralplus_gemini_multimodal [options]\n"
         << "  --image PATH    Add an inline image\n"
@@ -26,12 +28,12 @@ void usage() {
 }
 
 void add_file(const Arguments& arguments,
-              const std::string& argument,
+              const string& argument,
               Message::Contents& contents) {
     if (!arguments.has(argument)) {
         return;
     }
-    const std::string path = arguments.require(argument);
+    const string path = arguments.require(argument);
     contents.push_back(Content::file_bytes(
         read_bytes(path), media_type(path), filename(path)));
 }
@@ -58,14 +60,14 @@ int main(int argc, const char* const* argv) {
             !arguments.has("--audio") &&
             !arguments.has("--video") &&
             !arguments.has("--file")) {
-            throw std::invalid_argument(
+            throw invalid_argument(
                 "provide --image, --audio, --video, or --file PATH");
         }
 
         GeminiConfig config =
             arguments.has("--model")
                 ? GeminiConfig(arguments.require("--model"))
-                : models::gemini::gemini_3_6_flash();
+                : gemini_3_6_flash();
         config.model.capabilities = ModelCapabilities{};
         config.model.capabilities.text_input = true;
         config.model.capabilities.text_output = true;
@@ -81,12 +83,12 @@ int main(int argc, const char* const* argv) {
         contents.push_back(Content::text(arguments.value_or(
             "--prompt", "Describe and summarize the supplied content.")));
         if (arguments.has("--image")) {
-            const std::string path = arguments.require("--image");
+            const string path = arguments.require("--image");
             contents.push_back(
                 Content::image_bytes(read_bytes(path), media_type(path)));
         }
         if (arguments.has("--audio")) {
-            const std::string path = arguments.require("--audio");
+            const string path = arguments.require("--audio");
             contents.push_back(
                 Content::audio_bytes(read_bytes(path), media_type(path)));
         }
@@ -96,9 +98,9 @@ int main(int argc, const char* const* argv) {
         auto client = make_client(std::move(config));
         const AIResponse response =
             client->generate(Message::user(std::move(contents)));
-        std::cout << response.message.text() << '\n';
+        cout << response.message.text() << '\n';
         return 0;
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }
