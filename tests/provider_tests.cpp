@@ -13,31 +13,32 @@
 
 #include "neuralplus/neuralplus.hpp"
 
+using namespace std;
 using namespace neuralplus;
 
 namespace {
 
-void require(bool condition, const std::string& message) {
+void require(bool condition, const string& message) {
     if (!condition) {
-        throw std::runtime_error(message);
+        throw runtime_error(message);
     }
 }
 
 template <typename Exception, typename Function>
-void require_throws(Function&& function, const std::string& message) {
+void require_throws(Function&& function, const string& message) {
     try {
         function();
     } catch (const Exception&) {
         return;
     }
-    throw std::runtime_error(message);
+    throw runtime_error(message);
 }
 
-bool ascii_equal_case_insensitive(std::string_view left, std::string_view right) {
+bool ascii_equal_case_insensitive(string_view left, string_view right) {
     if (left.size() != right.size()) {
         return false;
     }
-    return std::equal(left.begin(), left.end(), right.begin(), [](char lhs, char rhs) {
+    return equal(left.begin(), left.end(), right.begin(), [](char lhs, char rhs) {
         const auto ascii_lower = [](unsigned char character) {
             if (character >= static_cast<unsigned char>('A') &&
                 character <= static_cast<unsigned char>('Z')) {
@@ -52,39 +53,39 @@ bool ascii_equal_case_insensitive(std::string_view left, std::string_view right)
     });
 }
 
-std::optional<std::string> header_value(const HttpRequest& request, std::string_view name) {
+optional<string> header_value(const HttpRequest& request, string_view name) {
     for (const auto& header : request.headers) {
         if (ascii_equal_case_insensitive(header.name, name)) {
             return header.value;
         }
     }
-    return std::nullopt;
+    return nullopt;
 }
 
-std::optional<std::string> environment_value(const std::string& name) {
+optional<string> environment_value(const string& name) {
 #if defined(_WIN32)
     char* value = nullptr;
-    std::size_t value_size = 0;
+    size_t value_size = 0;
     if (_dupenv_s(&value, &value_size, name.c_str()) != 0 ||
         value == nullptr) {
-        std::free(value);
-        return std::nullopt;
+        free(value);
+        return nullopt;
     }
-    std::string result(value);
-    std::free(value);
+    string result(value);
+    free(value);
     return result;
 #else
-    const char* value = std::getenv(name.c_str());
-    return value == nullptr ? std::nullopt
-                            : std::optional<std::string>(value);
+    const char* value = getenv(name.c_str());
+    return value == nullptr ? nullopt
+                            : optional<string>(value);
 #endif
 }
 
-void set_environment(const std::string& name,
-                     const std::optional<std::string>& value) {
+void set_environment(const string& name,
+                     const optional<string>& value) {
 #if defined(_WIN32)
     if (_putenv_s(name.c_str(), value.value_or("").c_str()) != 0) {
-        throw std::runtime_error("could not update test environment");
+        throw runtime_error("could not update test environment");
     }
 #else
     const int result =
@@ -92,14 +93,14 @@ void set_environment(const std::string& name,
             ? ::setenv(name.c_str(), value->c_str(), 1)
             : ::unsetenv(name.c_str());
     if (result != 0) {
-        throw std::runtime_error("could not update test environment");
+        throw runtime_error("could not update test environment");
     }
 #endif
 }
 
 class ScopedEnvironment final {
 public:
-    ScopedEnvironment(std::string name, std::string value)
+    ScopedEnvironment(string name, string value)
         : name_(std::move(name)),
           original_(environment_value(name_)) {
         set_environment(name_, std::move(value));
@@ -116,8 +117,8 @@ private:
     ScopedEnvironment(const ScopedEnvironment&) = delete;
     ScopedEnvironment& operator=(const ScopedEnvironment&) = delete;
 
-    std::string name_;
-    std::optional<std::string> original_;
+    string name_;
+    optional<string> original_;
 };
 
 ToolSpec weather_spec() {
@@ -132,12 +133,12 @@ ToolSpec weather_spec() {
     return spec;
 }
 
-std::shared_ptr<FunctionTool> weather_tool(
+shared_ptr<FunctionTool> weather_tool(
     int temperature,
     JsonValue provider_options = JsonValue::object()) {
     ToolSpec spec = weather_spec();
     spec.provider_options = std::move(provider_options);
-    return std::make_shared<FunctionTool>(
+    return make_shared<FunctionTool>(
         std::move(spec),
         [temperature](ToolContext&, const JsonValue& arguments) {
             require(arguments.at("city").is_string(), "weather city argument");
@@ -145,7 +146,7 @@ std::shared_ptr<FunctionTool> weather_tool(
         });
 }
 
-HttpResponse json_response(int status, JsonValue body, std::vector<HttpHeader> headers = {}) {
+HttpResponse json_response(int status, JsonValue body, vector<HttpHeader> headers = {}) {
     HttpResponse response;
     response.status = status;
     response.headers = std::move(headers);
@@ -154,7 +155,7 @@ HttpResponse json_response(int status, JsonValue body, std::vector<HttpHeader> h
 }
 
 void test_openai_multimodal_text_and_usage() {
-    auto transport = std::make_shared<MockHttpTransport>([](const HttpRequest& request) {
+    auto transport = make_shared<MockHttpTransport>([](const HttpRequest& request) {
         require(request.method == HttpMethod::post, "OpenAI POST");
         require(request.url == "https://api.openai.com/v1/responses", "OpenAI Responses URL");
         require(header_value(request, "Authorization").value() == "Bearer explicit-openai",
@@ -236,7 +237,7 @@ void test_openai_multimodal_text_and_usage() {
     require(response.message.contents().at(1).type() == ContentType::image,
             "OpenAI image output type");
     require(response.message.contents().at(1).bytes() ==
-                std::vector<std::uint8_t>({0x89, 0x50, 0x4e, 0x47}),
+                vector<uint8_t>({0x89, 0x50, 0x4e, 0x47}),
             "OpenAI image output bytes");
 }
 
@@ -252,8 +253,8 @@ void test_openai_native_tool_continuation() {
                                   {"arguments", R"({"city":"Paris"})"},
                                   {"status", "completed"}};
 
-    std::size_t round = 0;
-    auto transport = std::make_shared<MockHttpTransport>([&](const HttpRequest& request) {
+    size_t round = 0;
+    auto transport = make_shared<MockHttpTransport>([&](const HttpRequest& request) {
         const JsonValue body = JsonValue::parse(request.body);
         require(body.at("stream") == false,
                 "Anthropic streaming is disabled");
@@ -283,7 +284,7 @@ void test_openai_native_tool_continuation() {
         require(input.at(2) == function_item, "OpenAI function item replayed exactly");
         require(input.at(3).at("type") == "function_call_output", "OpenAI function output type");
         require(input.at(3).at("call_id") == "call_1", "OpenAI function output call id");
-        require(JsonValue::parse(input.at(3).at("output").get<std::string>()).at("temp_c") == 20,
+        require(JsonValue::parse(input.at(3).at("output").get<string>()).at("temp_c") == 20,
                 "OpenAI function output value");
         return json_response(
             200,
@@ -327,8 +328,8 @@ void test_anthropic_multimodal_tool_continuation() {
                                {"name", "weather"},
                                {"input", JsonValue{{"city", "Paris"}}}};
 
-    std::size_t round = 0;
-    auto transport = std::make_shared<MockHttpTransport>([&](const HttpRequest& request) {
+    size_t round = 0;
+    auto transport = make_shared<MockHttpTransport>([&](const HttpRequest& request) {
         require(request.url == "https://api.anthropic.com/v1/messages", "Anthropic URL");
         require(header_value(request, "x-api-key").value() == "explicit-anthropic",
                 "Anthropic explicit credential");
@@ -380,7 +381,7 @@ void test_anthropic_multimodal_tool_continuation() {
         const JsonValue& result_block = messages.at(2).at("content").at(0);
         require(result_block.at("type") == "tool_result", "Anthropic tool result type");
         require(result_block.at("tool_use_id") == "toolu_1", "Anthropic tool result id");
-        require(JsonValue::parse(result_block.at("content").at(0).at("text").get<std::string>())
+        require(JsonValue::parse(result_block.at("content").at(0).at("text").get<string>())
                         .at("temp_c") == 19,
                 "Anthropic tool result");
         return json_response(
@@ -445,9 +446,9 @@ void test_anthropic_pause_turn_continuation() {
                    {"tool_use_id", "server-tool-1"},
                    {"content", JsonValue::array()}}});
 
-    std::size_t round = 0;
+    size_t round = 0;
     auto transport =
-        std::make_shared<MockHttpTransport>(
+        make_shared<MockHttpTransport>(
             [&](const HttpRequest& request) {
                 const JsonValue body = JsonValue::parse(request.body);
                 ++round;
@@ -528,8 +529,8 @@ void test_gemini_thought_signature_continuation() {
         {"thoughtSignature", "function-signature"}};
     const JsonValue trailing_part{{"text", "Checking."}};
 
-    std::size_t round = 0;
-    auto transport = std::make_shared<MockHttpTransport>([&](const HttpRequest& request) {
+    size_t round = 0;
+    auto transport = make_shared<MockHttpTransport>([&](const HttpRequest& request) {
         require(request.url ==
                     "https://generativelanguage.googleapis.com/v1beta/"
                     "models/gemini-test:generateContent",
@@ -648,7 +649,7 @@ void test_gemini_thought_signature_continuation() {
     require(response.message.contents().at(1).type() == ContentType::image,
             "Gemini image output type");
     require(response.message.contents().at(1).bytes() ==
-                std::vector<std::uint8_t>({1, 2, 3}),
+                vector<uint8_t>({1, 2, 3}),
             "Gemini image output bytes");
     const Session::Messages transcript = session.messages();
     require(transcript.at(1).text() == "Checking.",
@@ -665,8 +666,8 @@ void test_gemini_multimodal_tool_result_and_synthetic_id() {
     ToolSpec spec;
     spec.name = "render";
     spec.description = "Renders an image.";
-    std::string synthetic_call_id;
-    auto tool = std::make_shared<FunctionTool>(
+    string synthetic_call_id;
+    auto tool = make_shared<FunctionTool>(
         std::move(spec),
         [&](ToolContext& context, const JsonValue&) {
             synthetic_call_id = context.call_id();
@@ -678,9 +679,9 @@ void test_gemini_multimodal_tool_result_and_synthetic_id() {
             return output;
         });
 
-    std::size_t round = 0;
+    size_t round = 0;
     auto transport =
-        std::make_shared<MockHttpTransport>(
+        make_shared<MockHttpTransport>(
             [&](const HttpRequest& request) {
                 const JsonValue body = JsonValue::parse(request.body);
                 ++round;
@@ -764,7 +765,7 @@ void test_gemini_multimodal_tool_result_and_synthetic_id() {
 }
 
 void test_sparse_openai_compatible_response() {
-    auto transport = std::make_shared<MockHttpTransport>([](const HttpRequest& request) {
+    auto transport = make_shared<MockHttpTransport>([](const HttpRequest& request) {
         require(request.url == "http://localhost:8080/v1/chat/completions", "compatible URL");
         require(!header_value(request, "Authorization").has_value(),
                 "compatible local endpoint remains unauthenticated");
@@ -830,7 +831,7 @@ void test_sparse_openai_compatible_response() {
 
 void test_audio_and_file_content_mappings() {
     {
-        auto transport = std::make_shared<MockHttpTransport>(
+        auto transport = make_shared<MockHttpTransport>(
             [](const HttpRequest& request) {
                 const JsonValue body = JsonValue::parse(request.body);
                 const JsonValue& content =
@@ -884,8 +885,8 @@ void test_audio_and_file_content_mappings() {
     }
 
     {
-        std::size_t round = 0;
-        auto transport = std::make_shared<MockHttpTransport>(
+        size_t round = 0;
+        auto transport = make_shared<MockHttpTransport>(
             [&](const HttpRequest& request) {
                 const JsonValue body = JsonValue::parse(request.body);
                 ++round;
@@ -961,7 +962,7 @@ void test_audio_and_file_content_mappings() {
     }
 
     {
-        auto transport = std::make_shared<MockHttpTransport>(
+        auto transport = make_shared<MockHttpTransport>(
             [](const HttpRequest& request) {
                 const JsonValue body = JsonValue::parse(request.body);
                 const JsonValue& parts =
@@ -1042,8 +1043,8 @@ void test_audio_and_file_content_mappings() {
     }
 
     {
-        std::size_t round = 0;
-        auto transport = std::make_shared<MockHttpTransport>(
+        size_t round = 0;
+        auto transport = make_shared<MockHttpTransport>(
             [&](const HttpRequest& request) {
                 const JsonValue body = JsonValue::parse(request.body);
                 ++round;
@@ -1130,7 +1131,7 @@ void test_audio_and_file_content_mappings() {
                     ContentType::audio,
                 "compatible audio output type");
         require(response.message.contents().at(1).bytes() ==
-                    std::vector<std::uint8_t>({1, 2, 3}),
+                    vector<uint8_t>({1, 2, 3}),
                 "compatible audio output bytes");
         const AIResponse follow_up =
             client.generate(session, "Continue.");
@@ -1140,9 +1141,9 @@ void test_audio_and_file_content_mappings() {
 }
 
 void test_openai_compatible_legacy_function_call() {
-    std::size_t round = 0;
+    size_t round = 0;
     auto transport =
-        std::make_shared<MockHttpTransport>(
+        make_shared<MockHttpTransport>(
             [&](const HttpRequest& request) {
                 const JsonValue body = JsonValue::parse(request.body);
                 ++round;
@@ -1191,7 +1192,7 @@ void test_openai_compatible_legacy_function_call() {
                 require(!messages.at(2).contains("tool_call_id"),
                         "compatible legacy result omits synthetic id");
                 require(JsonValue::parse(
-                            messages.at(2).at("content").get<std::string>())
+                            messages.at(2).at("content").get<string>())
                             .at("temp_c") == 18,
                         "compatible legacy result content");
                 return json_response(
@@ -1229,7 +1230,7 @@ void test_openai_compatible_legacy_function_call() {
             "compatible legacy final response");
     require(response.tool_calls == 1,
             "compatible legacy normalized tool count");
-    const std::string synthetic_call_id =
+    const string synthetic_call_id =
         session.messages().at(1).tool_calls().at(0).id;
     require(synthetic_call_id.find("legacy_function_call_run-") == 0,
             "compatible legacy synthetic id is scoped to the generation");
@@ -1243,7 +1244,7 @@ void test_openai_compatible_rejects_multimodal_tool_result() {
     ToolSpec spec;
     spec.name = "image_result";
     spec.description = "Returns an image.";
-    auto tool = std::make_shared<FunctionTool>(
+    auto tool = make_shared<FunctionTool>(
         std::move(spec),
         [](ToolContext&, const JsonValue&) {
             ToolOutput output;
@@ -1253,7 +1254,7 @@ void test_openai_compatible_rejects_multimodal_tool_result() {
         });
 
     auto transport =
-        std::make_shared<MockHttpTransport>(
+        make_shared<MockHttpTransport>(
             [](const HttpRequest&) {
                 return json_response(
                     200,
@@ -1294,7 +1295,7 @@ void test_openai_compatible_rejects_multimodal_tool_result() {
 void test_missing_required_tool_call_ids() {
     {
         auto transport =
-            std::make_shared<MockHttpTransport>(
+            make_shared<MockHttpTransport>(
                 [](const HttpRequest&) {
                     return json_response(
                         200,
@@ -1318,7 +1319,7 @@ void test_missing_required_tool_call_ids() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>(
+            make_shared<MockHttpTransport>(
                 [](const HttpRequest&) {
                     return json_response(
                         200,
@@ -1342,7 +1343,7 @@ void test_missing_required_tool_call_ids() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>(
+            make_shared<MockHttpTransport>(
                 [](const HttpRequest&) {
                     return json_response(
                         200,
@@ -1376,12 +1377,12 @@ void test_environment_credential_resolution() {
     ScopedEnvironment environment(
         "NEURALPLUS_TEST_API_KEY", "environment-test-key");
 
-    std::size_t request_count = 0;
+    size_t request_count = 0;
     auto transport =
-        std::make_shared<MockHttpTransport>(
+        make_shared<MockHttpTransport>(
             [&](const HttpRequest& request) {
                 ++request_count;
-                const std::string expected =
+                const string expected =
                     request_count == 1
                         ? "Bearer environment-test-key"
                         : "Bearer explicit-test-key";
@@ -1425,7 +1426,7 @@ void test_environment_credential_resolution() {
 
 template <typename Function>
 void require_provider_error(Function&& function, Provider provider, int status,
-                            const std::string& code, const std::string& request_id) {
+                            const string& code, const string& request_id) {
     try {
         function();
     } catch (const ProviderError& error) {
@@ -1435,13 +1436,13 @@ void require_provider_error(Function&& function, Provider provider, int status,
         require(error.request_id() == request_id, "provider error request id");
         return;
     }
-    throw std::runtime_error("expected ProviderError");
+    throw runtime_error("expected ProviderError");
 }
 
 template <typename Function>
 void require_redacted_provider_error(
     Function&& function, Provider provider, int status,
-    const std::vector<std::string>& secrets) {
+    const vector<string>& secrets) {
     try {
         function();
     } catch (const ProviderError& error) {
@@ -1449,44 +1450,44 @@ void require_redacted_provider_error(
                 "redacted provider error family");
         require(error.status() == status,
                 "redacted provider error HTTP status");
-        const std::vector<std::string> exposed_fields{
+        const vector<string> exposed_fields{
             error.what(), error.code(), error.request_id()};
         for (const auto& secret : secrets) {
             for (const auto& field : exposed_fields) {
-                require(field.find(secret) == std::string::npos,
+                require(field.find(secret) == string::npos,
                         "provider error must not expose a credential");
             }
         }
-        require(std::string(error.what()).find("diagnostic-marker") !=
-                    std::string::npos,
+        require(string(error.what()).find("diagnostic-marker") !=
+                    string::npos,
                 "provider error preserves nonsecret message diagnostics");
-        require(error.code().find("code-marker") != std::string::npos,
+        require(error.code().find("code-marker") != string::npos,
                 "provider error preserves nonsecret code diagnostics");
         require(error.request_id().find("request-marker") !=
-                    std::string::npos,
+                    string::npos,
                 "provider error preserves nonsecret request diagnostics");
-        require(std::string(error.what()).find("[REDACTED]") !=
-                    std::string::npos,
+        require(string(error.what()).find("[REDACTED]") !=
+                    string::npos,
                 "provider error message marks redaction");
-        require(error.code().find("[REDACTED]") != std::string::npos,
+        require(error.code().find("[REDACTED]") != string::npos,
                 "provider error code marks redaction");
         require(error.request_id().find("[REDACTED]") !=
-                    std::string::npos,
+                    string::npos,
                 "provider error request id marks redaction");
         return;
     }
-    throw std::runtime_error("expected redacted ProviderError");
+    throw runtime_error("expected redacted ProviderError");
 }
 
 void test_provider_error_credential_redaction() {
     {
-        const std::string configured_secret =
+        const string configured_secret =
             "openai-configured-secret-7c93";
-        const std::string override_secret =
+        const string override_secret =
             "openai-extra-header-secret-a184";
-        const std::string custom_secret =
+        const string custom_secret =
             "openai-custom-header-secret-d672";
-        auto transport = std::make_shared<MockHttpTransport>(
+        auto transport = make_shared<MockHttpTransport>(
             [configured_secret, override_secret, custom_secret](
                 const HttpRequest& request) {
                 require(
@@ -1531,9 +1532,9 @@ void test_provider_error_credential_redaction() {
              "Bearer " + override_secret, custom_secret});
     }
     {
-        const std::string secret =
+        const string secret =
             "anthropic-configured-secret-f251";
-        auto transport = std::make_shared<MockHttpTransport>(
+        auto transport = make_shared<MockHttpTransport>(
             [secret](const HttpRequest&) {
                 return json_response(
                     429,
@@ -1559,9 +1560,9 @@ void test_provider_error_credential_redaction() {
             {secret});
     }
     {
-        const std::string secret =
+        const string secret =
             "gemini-configured-secret-90be";
-        auto transport = std::make_shared<MockHttpTransport>(
+        auto transport = make_shared<MockHttpTransport>(
             [secret](const HttpRequest&) {
                 return json_response(
                     403,
@@ -1586,9 +1587,9 @@ void test_provider_error_credential_redaction() {
             {secret});
     }
     {
-        const std::string secret =
+        const string secret =
             "compatible-configured-secret-b602";
-        auto transport = std::make_shared<MockHttpTransport>(
+        auto transport = make_shared<MockHttpTransport>(
             [secret](const HttpRequest&) {
                 return json_response(
                     401,
@@ -1616,17 +1617,17 @@ void test_provider_error_credential_redaction() {
 }
 
 void test_successful_response_credential_redaction() {
-    const std::string secret =
+    const string secret =
         "compatible-success-secret-2e71";
-    const std::string custom_secret =
+    const string custom_secret =
         "compatible-custom-header-secret-410c";
-    auto transport = std::make_shared<MockHttpTransport>(
+    auto transport = make_shared<MockHttpTransport>(
         [secret, custom_secret](const HttpRequest& request) {
             require(header_value(request, "X-Client-Metadata") ==
-                        std::optional<std::string>{custom_secret},
+                        optional<string>{custom_secret},
                     "compatible arbitrary extra header is sent");
             require(header_value(request, "X-Version") ==
-                        std::optional<std::string>{"1"},
+                        optional<string>{"1"},
                     "compatible ordinary extra header is sent");
             return json_response(
                 200,
@@ -1649,7 +1650,7 @@ void test_successful_response_credential_redaction() {
                 {{"x-request-id",
                   "request-marker-" + secret + "-" + custom_secret}});
         });
-    auto tracer = std::make_shared<InMemoryTracer>();
+    auto tracer = make_shared<InMemoryTracer>();
     OpenAICompatibleConfig config(
         "local-test", "http://localhost:8080/v1");
     config.api_key = secret;
@@ -1663,40 +1664,40 @@ void test_successful_response_credential_redaction() {
     OpenAICompatibleClient client(std::move(config), options);
 
     const AIResponse response = client.generate("hello");
-    for (const std::string& sensitive_value : {secret, custom_secret}) {
+    for (const string& sensitive_value : {secret, custom_secret}) {
         require(response.provider_request_id.find(sensitive_value) ==
-                    std::string::npos,
+                    string::npos,
                 "successful request id must not expose a credential");
         require(response.provider_model.find(sensitive_value) ==
-                    std::string::npos,
+                    string::npos,
                 "successful model id must not expose a credential");
         require(response.message.text().find(sensitive_value) ==
-                    std::string::npos,
+                    string::npos,
                 "successful content must not expose an echoed credential");
         require(response.message.provider_metadata().dump().find(
-                    sensitive_value) == std::string::npos,
+                    sensitive_value) == string::npos,
                 "message metadata must not expose an echoed credential");
         require(response.provider_metadata.dump().find(sensitive_value) ==
-                    std::string::npos,
+                    string::npos,
                 "response metadata must not expose an echoed credential");
         for (const TraceEvent& event : tracer->events()) {
             require(event.attributes.dump().find(sensitive_value) ==
-                        std::string::npos,
+                        string::npos,
                     "trace attributes must not expose an echoed credential");
             require(event.payload.find(sensitive_value) ==
-                        std::string::npos,
+                        string::npos,
                     "trace payload must not expose an echoed credential");
         }
     }
     require(response.provider_metadata.dump().find("version 1") !=
-                std::string::npos,
+                string::npos,
             "ordinary extra-header values do not corrupt responses");
 }
 
 void test_malformed_success_envelopes() {
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{{"id", "malformed-openai-id"}});
@@ -1715,7 +1716,7 @@ void test_malformed_success_envelopes() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{{"id", "malformed-anthropic-id"}});
@@ -1734,7 +1735,7 @@ void test_malformed_success_envelopes() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{{"responseId", "malformed-gemini-id"}});
@@ -1753,7 +1754,7 @@ void test_malformed_success_envelopes() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{{"id", "malformed-compatible-id"}});
@@ -1775,7 +1776,7 @@ void test_malformed_success_envelopes() {
 
 void test_malformed_success_inner_content() {
     {
-        const std::vector<JsonValue> malformed_outputs = {
+        const vector<JsonValue> malformed_outputs = {
             JsonValue::array({JsonValue(7)}),
             JsonValue::array(
                 {JsonValue{{"type", "message"}, {"content", "not-an-array"}}}),
@@ -1813,7 +1814,7 @@ void test_malformed_success_inner_content() {
                            {"arguments", "{}"}}}),
         };
         for (const JsonValue& output : malformed_outputs) {
-            auto transport = std::make_shared<MockHttpTransport>(
+            auto transport = make_shared<MockHttpTransport>(
                 [output](const HttpRequest&) {
                     return json_response(
                         200,
@@ -1834,7 +1835,7 @@ void test_malformed_success_inner_content() {
         }
 
         auto empty_image_transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{
@@ -1859,7 +1860,7 @@ void test_malformed_success_inner_content() {
             "empty-openai-image-id");
     }
     {
-        const std::vector<JsonValue> malformed_content = {
+        const vector<JsonValue> malformed_content = {
             JsonValue::array({JsonValue(false)}),
             JsonValue::array(
                 {JsonValue{{"type", "text"}, {"text", 7}}}),
@@ -1880,7 +1881,7 @@ void test_malformed_success_inner_content() {
                            {"input", JsonValue::object()}}}),
         };
         for (const JsonValue& content : malformed_content) {
-            auto transport = std::make_shared<MockHttpTransport>(
+            auto transport = make_shared<MockHttpTransport>(
                 [content](const HttpRequest&) {
                     return json_response(
                         200,
@@ -1902,7 +1903,7 @@ void test_malformed_success_inner_content() {
         }
     }
     {
-        const std::vector<JsonValue> malformed_parts = {
+        const vector<JsonValue> malformed_parts = {
             JsonValue::array({JsonValue(3)}),
             JsonValue::array({JsonValue{{"text", false}}}),
             JsonValue::array(
@@ -1922,7 +1923,7 @@ void test_malformed_success_inner_content() {
                                       {"args", JsonValue::object()}}}}}),
         };
         for (const JsonValue& parts : malformed_parts) {
-            auto transport = std::make_shared<MockHttpTransport>(
+            auto transport = make_shared<MockHttpTransport>(
                 [parts](const HttpRequest&) {
                     return json_response(
                         200,
@@ -1948,7 +1949,7 @@ void test_malformed_success_inner_content() {
         }
 
         auto empty_inline_transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{
@@ -1981,7 +1982,7 @@ void test_malformed_success_inner_content() {
             "empty-gemini-inline-id");
     }
     {
-        const std::vector<JsonValue> malformed_content = {
+        const vector<JsonValue> malformed_content = {
             JsonValue(12),
             JsonValue::array({JsonValue(false)}),
             JsonValue::array(
@@ -1994,7 +1995,7 @@ void test_malformed_success_inner_content() {
                            {"image_url", JsonValue{{"url", ""}}}}}),
         };
         for (const JsonValue& content : malformed_content) {
-            auto transport = std::make_shared<MockHttpTransport>(
+            auto transport = make_shared<MockHttpTransport>(
                 [content](const HttpRequest&) {
                     return json_response(
                         200,
@@ -2022,7 +2023,7 @@ void test_malformed_success_inner_content() {
                 "inner-compatible-id");
         }
 
-        const std::vector<JsonValue> malformed_messages = {
+        const vector<JsonValue> malformed_messages = {
             JsonValue{{"role", "assistant"},
                       {"content", nullptr},
                       {"tool_calls", JsonValue::object()}},
@@ -2077,7 +2078,7 @@ void test_malformed_success_inner_content() {
                                  {"arguments", JsonValue::object()}}}},
         };
         for (const JsonValue& message : malformed_messages) {
-            auto transport = std::make_shared<MockHttpTransport>(
+            auto transport = make_shared<MockHttpTransport>(
                 [message](const HttpRequest&) {
                     return json_response(
                         200,
@@ -2104,7 +2105,7 @@ void test_malformed_success_inner_content() {
         }
 
         auto empty_audio_transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{
@@ -2140,7 +2141,7 @@ void test_malformed_success_inner_content() {
 void test_valid_empty_and_blocked_success_envelopes() {
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{{"id", "empty-openai"},
@@ -2157,7 +2158,7 @@ void test_valid_empty_and_blocked_success_envelopes() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{{"id", "empty-anthropic"},
@@ -2174,7 +2175,7 @@ void test_valid_empty_and_blocked_success_envelopes() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{
@@ -2196,7 +2197,7 @@ void test_valid_empty_and_blocked_success_envelopes() {
     }
     {
         auto transport =
-            std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+            make_shared<MockHttpTransport>([](const HttpRequest&) {
                 return json_response(
                     200,
                     JsonValue{
@@ -2218,7 +2219,7 @@ void test_valid_empty_and_blocked_success_envelopes() {
 
 void test_provider_error_envelopes() {
     {
-        auto transport = std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+        auto transport = make_shared<MockHttpTransport>([](const HttpRequest&) {
             return json_response(400,
                                  JsonValue{{"error", JsonValue{{"message", "bad input"},
                                                                {"type", "invalid_request_error"},
@@ -2235,7 +2236,7 @@ void test_provider_error_envelopes() {
                                "invalid_input", "openai-error-id");
     }
     {
-        auto transport = std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+        auto transport = make_shared<MockHttpTransport>([](const HttpRequest&) {
             return json_response(
                 529,
                 JsonValue{{"type", "error"},
@@ -2251,7 +2252,7 @@ void test_provider_error_envelopes() {
                                "overloaded_error", "anthropic-body-id");
     }
     {
-        auto transport = std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+        auto transport = make_shared<MockHttpTransport>([](const HttpRequest&) {
             return json_response(429,
                                  JsonValue{{"error", JsonValue{{"code", 429},
                                                                {"message", "quota"},
@@ -2268,7 +2269,7 @@ void test_provider_error_envelopes() {
                                "RESOURCE_EXHAUSTED", "gemini-error-id");
     }
     {
-        auto transport = std::make_shared<MockHttpTransport>([](const HttpRequest&) {
+        auto transport = make_shared<MockHttpTransport>([](const HttpRequest&) {
             return json_response(401,
                                  JsonValue{{"error", JsonValue{{"message", "unauthorized"},
                                                                {"type", "authentication_error"},
@@ -2292,7 +2293,7 @@ void test_provider_descriptor_mismatch_is_rejected() {
     config.model.provider = Provider::anthropic;
     ClientOptions options;
     options.transport =
-        std::make_shared<MockHttpTransport>([](const HttpRequest&) { return HttpResponse{}; });
+        make_shared<MockHttpTransport>([](const HttpRequest&) { return HttpResponse{}; });
     require_throws<ConfigurationError>([&] { OpenAIClient rejected(config, options); },
                                        "provider descriptor mismatch");
 

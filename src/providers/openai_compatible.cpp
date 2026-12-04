@@ -5,6 +5,8 @@
 
 #include "../provider_common.hpp"
 
+using namespace neuralplus::provider_detail;
+using namespace std;
 using namespace neuralplus;
 
 namespace {
@@ -12,7 +14,7 @@ namespace {
 [[nodiscard]] bool has_native_compatible_message(const Message& message) {
     const auto& metadata = message.provider_metadata();
     return metadata.is_object() &&
-           provider_detail::string_field(metadata, "provider") == "openai_compatible" &&
+           string_field(metadata, "provider") == "openai_compatible" &&
            metadata.contains("message") && metadata["message"].is_object();
 }
 
@@ -22,13 +24,13 @@ namespace {
     }
 
     if (content.type() == ContentType::image) {
-        std::string url;
+        string url;
         if (content.source() == ContentSource::url) {
             url = content.url();
         } else if (content.source() == ContentSource::bytes) {
-            url = provider_detail::data_url(content);
+            url = data_url(content);
         } else {
-            provider_detail::throw_unsupported_content(Provider::openai_compatible, content);
+            throw_unsupported_content(Provider::openai_compatible, content);
         }
         JsonValue image_url{{"url", std::move(url)}};
         if (content.options().is_object()) {
@@ -47,9 +49,9 @@ namespace {
             {"input_audio",
              JsonValue{
                  {"data",
-                  provider_detail::base64_encode(content.bytes())},
+                  base64_encode(content.bytes())},
                  {"format",
-                  provider_detail::chat_audio_format(
+                  chat_audio_format(
                       content, Provider::openai_compatible)}}}};
     }
 
@@ -57,7 +59,7 @@ namespace {
         content.source() == ContentSource::bytes) {
         JsonValue file{
             {"file_data",
-             provider_detail::data_url(content)},
+             data_url(content)},
         };
         if (!content.filename().empty()) {
             file["filename"] = content.filename();
@@ -74,7 +76,7 @@ namespace {
         return content.provider_data();
     }
 
-    provider_detail::throw_unsupported_content(Provider::openai_compatible, content);
+    throw_unsupported_content(Provider::openai_compatible, content);
 }
 
 [[nodiscard]] JsonValue compatible_message_content(const Message& message) {
@@ -89,8 +91,8 @@ namespace {
     return content;
 }
 
-[[nodiscard]] std::string compatible_system_instruction(const AIRequest& request) {
-    std::string system = request.system_message.value_or("");
+[[nodiscard]] string compatible_system_instruction(const AIRequest& request) {
+    string system = request.system_message.value_or("");
     for (const auto& message : request.messages) {
         if (message.role() != Role::system || message.text().empty()) {
             continue;
@@ -103,13 +105,13 @@ namespace {
     return system;
 }
 
-[[nodiscard]] std::string compatible_tool_content(
+[[nodiscard]] string compatible_tool_content(
     const Message& message) {
-    std::string result;
+    string result;
     for (const Content& content : message.contents()) {
         if (content.type() != ContentType::text ||
             content.source() != ContentSource::value) {
-            provider_detail::throw_unsupported_content(
+            throw_unsupported_content(
                 Provider::openai_compatible, content);
         }
         result += content.value();
@@ -125,8 +127,8 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
         JsonValue native_message = message.provider_metadata()["message"];
         const auto audio = native_message.find("audio");
         if (audio != native_message.end() && audio->is_object()) {
-            const std::string id =
-                provider_detail::string_field(*audio, "id");
+            const string id =
+                string_field(*audio, "id");
             if (id.empty()) {
                 throw ProviderError(
                     "OpenAI-compatible audio history is missing its id",
@@ -184,7 +186,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
 
 [[nodiscard]] JsonValue make_compatible_request(const OpenAICompatibleConfig& config,
                                                 const AIRequest& request) {
-    JsonValue body = provider_detail::merged_provider_options(config.model.provider_options,
+    JsonValue body = merged_provider_options(config.model.provider_options,
                                                               request.options.provider_options);
     body["model"] = config.model.id;
     body["stream"] = false;
@@ -228,9 +230,9 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
     return body;
 }
 
-[[nodiscard]] std::string compatible_endpoint(const std::string& base_url) {
-    static constexpr std::string_view suffix{"/chat/completions"};
-    std::string normalized = base_url;
+[[nodiscard]] string compatible_endpoint(const string& base_url) {
+    static constexpr string_view suffix{"/chat/completions"};
+    string normalized = base_url;
     while (!normalized.empty() && normalized.back() == '/') {
         normalized.pop_back();
     }
@@ -242,29 +244,29 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                            suffix.size()) == 0) {
         return normalized;
     }
-    return provider_detail::join_url(std::move(normalized), suffix);
+    return join_url(std::move(normalized), suffix);
 }
 
 [[noreturn]] void throw_compatible_http_error(const HttpResponse& response,
-                                              std::string request_id) {
+                                              string request_id) {
     const JsonValue parsed = JsonValue::parse(response.body, nullptr, false);
-    std::string message;
-    std::string code;
+    string message;
+    string code;
     if (!parsed.is_discarded() && parsed.is_object()) {
         const auto error = parsed.find("error");
         if (error != parsed.end() && error->is_object()) {
-            message = provider_detail::string_field(*error, "message");
-            code = provider_detail::string_field(*error, "code");
+            message = string_field(*error, "message");
+            code = string_field(*error, "code");
             if (code.empty()) {
-                code = provider_detail::string_field(*error, "type");
+                code = string_field(*error, "type");
             }
         }
     }
-    provider_detail::throw_provider_error(Provider::openai_compatible, response, std::move(message),
+    throw_provider_error(Provider::openai_compatible, response, std::move(message),
                                           std::move(code), std::move(request_id));
 }
 
-[[nodiscard]] FinishReason compatible_finish_reason(std::string_view reason, bool has_tool_calls,
+[[nodiscard]] FinishReason compatible_finish_reason(string_view reason, bool has_tool_calls,
                                                     bool has_refusal) {
     if (has_tool_calls || reason == "tool_calls" || reason == "function_call") {
         return FinishReason::tool_calls;
@@ -286,15 +288,15 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
 
 [[nodiscard]] AIResponse parse_compatible_response(
     const HttpResponse& response, const AIRequest& request) {
-    std::string request_id = provider_detail::response_request_id(response, {"x-request-id"});
-    if (!provider_detail::successful_status(response.status)) {
+    string request_id = response_request_id(response, {"x-request-id"});
+    if (!successful_status(response.status)) {
         throw_compatible_http_error(response, std::move(request_id));
     }
 
     const JsonValue body =
-        provider_detail::parse_response_json(response, Provider::openai_compatible, request_id);
+        parse_response_json(response, Provider::openai_compatible, request_id);
     if (request_id.empty()) {
-        request_id = provider_detail::string_field(body, "id");
+        request_id = string_field(body, "id");
     }
     const auto choices = body.find("choices");
     if (choices == body.end() || !choices->is_array() || choices->empty() ||
@@ -318,10 +320,10 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
     }
     const JsonValue native_message = *choice_message;
 
-    std::vector<Content> contents;
+    vector<Content> contents;
     const auto content = native_message.find("content");
     if (content != native_message.end() && content->is_string()) {
-        contents.push_back(Content::text(content->get<std::string>()));
+        contents.push_back(Content::text(content->get<string>()));
     } else if (content != native_message.end() && content->is_array()) {
         for (const auto& part : *content) {
             if (!part.is_object()) {
@@ -341,7 +343,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                     "malformed_response",
                     request_id);
             }
-            const auto type = provider_detail::string_field(part, "type");
+            const auto type = string_field(part, "type");
             if (type == "text") {
                 const auto text = part.find("text");
                 if (text == part.end() || !text->is_string()) {
@@ -352,7 +354,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                         "malformed_response",
                         request_id);
                 }
-                contents.push_back(Content::text(text->get<std::string>()));
+                contents.push_back(Content::text(text->get<string>()));
             } else if (type == "image_url") {
                 const auto image = part.find("image_url");
                 if (image == part.end() || !image->is_object()) {
@@ -365,7 +367,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                 }
                 const auto url = image->find("url");
                 if (url == image->end() || !url->is_string() ||
-                    url->get_ref<const std::string&>().empty()) {
+                    url->get_ref<const string&>().empty()) {
                     throw ProviderError(
                         "OpenAI-compatible image_url content requires a string URL",
                         Provider::openai_compatible,
@@ -373,7 +375,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                         "malformed_response",
                         request_id);
                 }
-                contents.push_back(Content::image_url(url->get<std::string>()));
+                contents.push_back(Content::image_url(url->get<string>()));
             } else {
                 contents.push_back(Content::extension("openai_compatible", part));
             }
@@ -387,7 +389,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
             request_id);
     }
 
-    std::vector<ToolCall> calls;
+    vector<ToolCall> calls;
 
     // https://developers.openai.com/api/reference/resources/chat/completions/methods/create
     // {"tool_calls":[{"id":"c1","function":{"arguments":"{\"x\":1}"}}]}
@@ -416,7 +418,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
             const auto type = native_call.find("type");
             const auto function = native_call.find("function");
             if (id == native_call.end() || !id->is_string() ||
-                id->get_ref<const std::string&>().empty() ||
+                id->get_ref<const string&>().empty() ||
                 type == native_call.end() || !type->is_string() ||
                 function == native_call.end() || !function->is_object()) {
                 throw ProviderError(
@@ -427,10 +429,10 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                     "malformed_response",
                     request_id);
             }
-            if (type->get_ref<const std::string&>() != "function") {
+            if (type->get_ref<const string&>() != "function") {
                 throw ProviderError(
                     "OpenAI-compatible tool call type is not supported: " +
-                        type->get<std::string>(),
+                        type->get<string>(),
                     Provider::openai_compatible,
                     response.status,
                     "unsupported_tool_call",
@@ -440,7 +442,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
             const auto name = function->find("name");
             const auto arguments = function->find("arguments");
             if (name == function->end() || !name->is_string() ||
-                name->get_ref<const std::string&>().empty() ||
+                name->get_ref<const string&>().empty() ||
                 arguments == function->end() || !arguments->is_string()) {
                 throw ProviderError(
                     "OpenAI-compatible function tool call requires a "
@@ -452,10 +454,10 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
             }
 
             ToolCall call;
-            call.id = id->get<std::string>();
-            call.name = name->get<std::string>();
-            call.raw_arguments = arguments->get<std::string>();
-            call.arguments = provider_detail::parse_tool_arguments(
+            call.id = id->get<string>();
+            call.name = name->get<string>();
+            call.raw_arguments = arguments->get<string>();
+            call.arguments = parse_tool_arguments(
                 call.raw_arguments, call.arguments_valid);
             call.provider_metadata = native_call;
             calls.push_back(std::move(call));
@@ -478,7 +480,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
         const auto name = legacy_function_call->find("name");
         const auto arguments = legacy_function_call->find("arguments");
         if (name == legacy_function_call->end() || !name->is_string() ||
-            name->get_ref<const std::string&>().empty() ||
+            name->get_ref<const string&>().empty() ||
             arguments == legacy_function_call->end() ||
             !arguments->is_string()) {
             throw ProviderError(
@@ -494,9 +496,9 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
             ToolCall call;
             call.id = "legacy_function_call_" + request.run_id + "_" +
                       std::to_string(request.messages.size());
-            call.name = name->get<std::string>();
-            call.raw_arguments = arguments->get<std::string>();
-            call.arguments = provider_detail::parse_tool_arguments(
+            call.name = name->get<string>();
+            call.raw_arguments = arguments->get<string>();
+            call.arguments = parse_tool_arguments(
                 call.raw_arguments, call.arguments_valid);
             call.provider_metadata =
                 JsonValue{{"legacy_function_call", true},
@@ -508,7 +510,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
     const bool has_refusal =
         native_message.contains("refusal") && !native_message["refusal"].is_null();
     if (has_refusal && contents.empty() && native_message["refusal"].is_string()) {
-        contents.push_back(Content::text(native_message["refusal"].get<std::string>()));
+        contents.push_back(Content::text(native_message["refusal"].get<string>()));
     }
 
     const auto audio = native_message.find("audio");
@@ -526,7 +528,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
         const auto expires_at = audio->find("expires_at");
         const auto transcript = audio->find("transcript");
         if (id == audio->end() || !id->is_string() ||
-            id->get_ref<const std::string&>().empty() ||
+            id->get_ref<const string&>().empty() ||
             data == audio->end() || !data->is_string() ||
             (expires_at != audio->end() &&
              !expires_at->is_number_integer() &&
@@ -539,8 +541,8 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                 "malformed_response",
                 request_id);
         }
-        const auto decoded = provider_detail::base64_decode(
-            data->get_ref<const std::string&>());
+        const auto decoded = base64_decode(
+            data->get_ref<const string&>());
         if (!decoded.has_value() || decoded->empty()) {
             throw ProviderError(
                 "OpenAI-compatible message audio contains malformed base64",
@@ -550,9 +552,9 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
                 request_id);
         }
         if (contents.empty() && transcript != audio->end() &&
-            !transcript->get_ref<const std::string&>().empty()) {
+            !transcript->get_ref<const string&>().empty()) {
             contents.push_back(
-                Content::text(transcript->get<std::string>()));
+                Content::text(transcript->get<string>()));
         }
         JsonValue options = *audio;
         options.erase("data");
@@ -567,25 +569,25 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
         JsonValue{{"provider", "openai_compatible"}, {"message", native_message}});
     AIResponse result(std::move(message));
     result.finish_reason =
-        compatible_finish_reason(provider_detail::string_field(choice, "finish_reason"),
+        compatible_finish_reason(string_field(choice, "finish_reason"),
                                  !result.message.tool_calls().empty(), has_refusal);
-    result.provider_model = provider_detail::string_field(body, "model");
+    result.provider_model = string_field(body, "model");
     result.provider_request_id = std::move(request_id);
 
     const auto usage = body.find("usage");
     if (usage != body.end() && usage->is_object()) {
-        result.usage.input_tokens = provider_detail::size_field(*usage, "prompt_tokens");
-        result.usage.output_tokens = provider_detail::size_field(*usage, "completion_tokens");
-        result.usage.total_tokens = provider_detail::size_field(*usage, "total_tokens");
+        result.usage.input_tokens = size_field(*usage, "prompt_tokens");
+        result.usage.output_tokens = size_field(*usage, "completion_tokens");
+        result.usage.total_tokens = size_field(*usage, "total_tokens");
         const auto details = usage->find("completion_tokens_details");
         if (details != usage->end() && details->is_object()) {
             result.usage.reasoning_tokens =
-                provider_detail::size_field(*details, "reasoning_tokens");
+                size_field(*details, "reasoning_tokens");
         }
         const auto prompt_details = usage->find("prompt_tokens_details");
         if (prompt_details != usage->end() && prompt_details->is_object()) {
             result.usage.cached_input_tokens =
-                provider_detail::size_field(*prompt_details, "cached_tokens");
+                size_field(*prompt_details, "cached_tokens");
         }
     }
     result.provider_metadata = JsonValue{{"provider", "openai_compatible"}, {"response", body}};
@@ -599,10 +601,10 @@ class OpenAICompatibleClient::Impl {
     Impl(OpenAICompatibleConfig config, const ClientOptions& options)
         : config_(std::move(config)),
           endpoint_(compatible_endpoint(config_.base_url)),
-          transport_(provider_detail::resolve_transport(options)),
-          api_key_(provider_detail::resolve_optional_credential(config_.api_key,
+          transport_(resolve_transport(options)),
+          api_key_(resolve_optional_credential(config_.api_key,
                                                                 config_.api_key_environment)) {
-        provider_detail::validate_provider(config_.model, Provider::openai_compatible);
+        validate_provider(config_.model, Provider::openai_compatible);
         config_.api_key.reset();
     }
 
@@ -612,44 +614,44 @@ class OpenAICompatibleClient::Impl {
         http_request.url = endpoint_;
         http_request.headers = {{"Content-Type", "application/json"}};
         if (api_key_.has_value()) {
-            provider_detail::set_header(http_request.headers, "Authorization",
+            set_header(http_request.headers, "Authorization",
                                         "Bearer " + *api_key_);
         }
-        provider_detail::apply_extra_headers(http_request.headers, config_.extra_headers);
+        apply_extra_headers(http_request.headers, config_.extra_headers);
         http_request.body = make_compatible_request(config_, request).dump();
-        const std::string_view configured_secret =
-            api_key_.has_value() ? std::string_view(*api_key_)
-                                 : std::string_view{};
-        const auto sensitive_values = provider_detail::collect_sensitive_values(
+        const string_view configured_secret =
+            api_key_.has_value() ? string_view(*api_key_)
+                                 : string_view{};
+        const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {configured_secret});
         try {
             HttpResponse response = transport_->send(http_request);
-            provider_detail::redact_sensitive_response(
+            redact_sensitive_response(
                 response, sensitive_values);
             return parse_compatible_response(response, request);
         } catch (const ProviderError& error) {
-            provider_detail::throw_redacted_provider_error(
+            throw_redacted_provider_error(
                 error, sensitive_values);
         }
     }
 
    private:
     OpenAICompatibleConfig config_;
-    std::string endpoint_;
-    std::shared_ptr<HttpTransport> transport_;
-    std::optional<std::string> api_key_;
+    string endpoint_;
+    shared_ptr<HttpTransport> transport_;
+    optional<string> api_key_;
 };
 
-OpenAICompatibleConfig::OpenAICompatibleConfig(std::string model_id,
-                                               std::string compatible_base_url)
+OpenAICompatibleConfig::OpenAICompatibleConfig(string model_id,
+                                               string compatible_base_url)
     : model(
-          provider_detail::make_model_descriptor(Provider::openai_compatible, std::move(model_id))),
+          make_model_descriptor(Provider::openai_compatible, std::move(model_id))),
       base_url(std::move(compatible_base_url)) {}
 
 OpenAICompatibleClient::OpenAICompatibleClient(OpenAICompatibleConfig config,
                                                const ClientOptions& options)
     : AIClient(config.model, options),
-      impl_(std::make_unique<Impl>(std::move(config), options)) {}
+      impl_(make_unique<Impl>(std::move(config), options)) {}
 
 OpenAICompatibleClient::~OpenAICompatibleClient() = default;
 
@@ -657,7 +659,7 @@ AIResponse OpenAICompatibleClient::generate_once(const AIRequest& request) {
     return impl_->generate(request);
 }
 
-std::unique_ptr<AIClient> neuralplus::make_client(OpenAICompatibleConfig config,
+unique_ptr<AIClient> neuralplus::make_client(OpenAICompatibleConfig config,
                                                   const ClientOptions& options) {
-    return std::make_unique<OpenAICompatibleClient>(std::move(config), options);
+    return make_unique<OpenAICompatibleClient>(std::move(config), options);
 }

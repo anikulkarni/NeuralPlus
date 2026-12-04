@@ -6,13 +6,15 @@
 #include <iostream>
 #include <utility>
 
+using namespace neuralplus::models::anthropic;
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Claude image/PDF input using the real Messages API\n"
         << "Usage: neuralplus_anthropic_multimodal [options]\n"
         << "  --image PATH    Add an inline image\n"
@@ -36,14 +38,14 @@ int main(int argc, const char* const* argv) {
             return 0;
         }
         if (!arguments.has("--image") && !arguments.has("--pdf")) {
-            throw std::invalid_argument(
+            throw invalid_argument(
                 "provide --image PATH, --pdf PATH, or both");
         }
 
         AnthropicConfig config =
             arguments.has("--model")
                 ? AnthropicConfig(arguments.require("--model"))
-                : models::anthropic::claude_sonnet_5();
+                : claude_sonnet_5();
         config.model.capabilities = ModelCapabilities{};
         config.model.capabilities.text_input = true;
         config.model.capabilities.text_output = true;
@@ -57,12 +59,12 @@ int main(int argc, const char* const* argv) {
         contents.push_back(Content::text(arguments.value_or(
             "--prompt", "Describe and summarize the supplied content.")));
         if (arguments.has("--image")) {
-            const std::string path = arguments.require("--image");
+            const string path = arguments.require("--image");
             contents.push_back(
                 Content::image_bytes(read_bytes(path), media_type(path)));
         }
         if (arguments.has("--pdf")) {
-            const std::string path = arguments.require("--pdf");
+            const string path = arguments.require("--pdf");
             contents.push_back(Content::file_bytes(
                 read_bytes(path), "application/pdf", filename(path)));
         }
@@ -70,9 +72,9 @@ int main(int argc, const char* const* argv) {
         auto client = make_client(std::move(config));
         const AIResponse response =
             client->generate(Message::user(std::move(contents)));
-        std::cout << response.message.text() << '\n';
+        cout << response.message.text() << '\n';
         return 0;
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

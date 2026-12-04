@@ -6,13 +6,14 @@
 #include <stdexcept>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 
 namespace {
 
-void require_non_empty(const std::string& value, const char* field) {
+void require_non_empty(const string& value, const char* field) {
     if (value.empty()) {
-        throw std::invalid_argument(std::string(field) + " must not be empty");
+        throw invalid_argument(string(field) + " must not be empty");
     }
 }
 
@@ -22,11 +23,11 @@ void require_object(const JsonValue& value, const char* field) {
     // these provider-neutral validation rules:
     // https://json.nlohmann.me/api/basic_json/is_object/
     if (!value.is_object()) {
-        throw std::invalid_argument(std::string(field) + " must be a JSON object");
+        throw invalid_argument(string(field) + " must be a JSON object");
     }
 }
 
-void append_text_content(Message::Contents& contents, std::string text) {
+void append_text_content(Message::Contents& contents, string text) {
     if (!text.empty()) {
         contents.push_back(Content::text(std::move(text)));
     }
@@ -37,14 +38,14 @@ void append_text_content(Message::Contents& contents, std::string text) {
 Content::Content(ContentType type, ContentSource source)
     : type_(type), source_(source) {}
 
-Content Content::text(std::string value) {
+Content Content::text(string value) {
     Content content(ContentType::text, ContentSource::value);
     content.value_ = std::move(value);
     return content;
 }
 
-Content Content::image_url(std::string url,
-                           std::string media_type,
+Content Content::image_url(string url,
+                           string media_type,
                            JsonValue options) {
     require_non_empty(url, "image URL");
     require_object(options, "image options");
@@ -56,11 +57,11 @@ Content Content::image_url(std::string url,
     return content;
 }
 
-Content Content::image_bytes(std::vector<std::uint8_t> bytes,
-                             std::string media_type,
+Content Content::image_bytes(vector<uint8_t> bytes,
+                             string media_type,
                              JsonValue options) {
     if (bytes.empty()) {
-        throw std::invalid_argument("image bytes must not be empty");
+        throw invalid_argument("image bytes must not be empty");
     }
     require_non_empty(media_type, "image media type");
     require_object(options, "image options");
@@ -72,8 +73,8 @@ Content Content::image_bytes(std::vector<std::uint8_t> bytes,
     return content;
 }
 
-Content Content::audio_url(std::string url,
-                           std::string media_type,
+Content Content::audio_url(string url,
+                           string media_type,
                            JsonValue options) {
     require_non_empty(url, "audio URL");
     require_object(options, "audio options");
@@ -85,11 +86,11 @@ Content Content::audio_url(std::string url,
     return content;
 }
 
-Content Content::audio_bytes(std::vector<std::uint8_t> bytes,
-                             std::string media_type,
+Content Content::audio_bytes(vector<uint8_t> bytes,
+                             string media_type,
                              JsonValue options) {
     if (bytes.empty()) {
-        throw std::invalid_argument("audio bytes must not be empty");
+        throw invalid_argument("audio bytes must not be empty");
     }
     require_non_empty(media_type, "audio media type");
     require_object(options, "audio options");
@@ -101,9 +102,9 @@ Content Content::audio_bytes(std::vector<std::uint8_t> bytes,
     return content;
 }
 
-Content Content::file_url(std::string url,
-                          std::string media_type,
-                          std::string filename,
+Content Content::file_url(string url,
+                          string media_type,
+                          string filename,
                           JsonValue options) {
     require_non_empty(url, "file URL");
     require_object(options, "file options");
@@ -116,12 +117,12 @@ Content Content::file_url(std::string url,
     return content;
 }
 
-Content Content::file_bytes(std::vector<std::uint8_t> bytes,
-                            std::string media_type,
-                            std::string filename,
+Content Content::file_bytes(vector<uint8_t> bytes,
+                            string media_type,
+                            string filename,
                             JsonValue options) {
     if (bytes.empty()) {
-        throw std::invalid_argument("file bytes must not be empty");
+        throw invalid_argument("file bytes must not be empty");
     }
     require_non_empty(media_type, "file media type");
     require_object(options, "file options");
@@ -134,7 +135,7 @@ Content Content::file_bytes(std::vector<std::uint8_t> bytes,
     return content;
 }
 
-Content Content::extension(std::string provider, JsonValue provider_data) {
+Content Content::extension(string provider, JsonValue provider_data) {
     require_non_empty(provider, "extension provider");
     require_object(provider_data, "extension provider data");
 
@@ -152,27 +153,27 @@ ContentSource Content::source() const noexcept {
     return source_;
 }
 
-const std::string& Content::value() const noexcept {
+const string& Content::value() const noexcept {
     return value_;
 }
 
-const std::string& Content::url() const noexcept {
+const string& Content::url() const noexcept {
     return url_;
 }
 
-const std::vector<std::uint8_t>& Content::bytes() const noexcept {
+const vector<uint8_t>& Content::bytes() const noexcept {
     return bytes_;
 }
 
-const std::string& Content::media_type() const noexcept {
+const string& Content::media_type() const noexcept {
     return media_type_;
 }
 
-const std::string& Content::filename() const noexcept {
+const string& Content::filename() const noexcept {
     return filename_;
 }
 
-const std::string& Content::provider() const noexcept {
+const string& Content::provider() const noexcept {
     return provider_;
 }
 
@@ -186,14 +187,14 @@ const JsonValue& Content::provider_data() const noexcept {
 
 Message::Message(Role role) : role_(role) {}
 
-Message Message::system(std::string text) {
+Message Message::system(string text) {
     require_non_empty(text, "system message");
     Message message(Role::system);
     message.contents_.push_back(Content::text(std::move(text)));
     return message;
 }
 
-Message Message::user(std::string text) {
+Message Message::user(string text) {
     Message message(Role::user);
     append_text_content(message.contents_, std::move(text));
     return message;
@@ -205,8 +206,8 @@ Message Message::user(Contents contents) {
     return message;
 }
 
-Message Message::assistant(std::string text,
-                           std::vector<ToolCall> tool_calls) {
+Message Message::assistant(string text,
+                           vector<ToolCall> tool_calls) {
     Message message(Role::assistant);
     append_text_content(message.contents_, std::move(text));
     message.tool_calls_ = std::move(tool_calls);
@@ -214,15 +215,15 @@ Message Message::assistant(std::string text,
 }
 
 Message Message::assistant(Contents contents,
-                           std::vector<ToolCall> tool_calls) {
+                           vector<ToolCall> tool_calls) {
     Message message(Role::assistant);
     message.contents_ = std::move(contents);
     message.tool_calls_ = std::move(tool_calls);
     return message;
 }
 
-Message Message::tool(std::string call_id,
-                      std::string tool_name,
+Message Message::tool(string call_id,
+                      string tool_name,
                       Contents contents,
                       bool is_error) {
     require_non_empty(call_id, "tool call id");
@@ -236,8 +237,8 @@ Message Message::tool(std::string call_id,
     return message;
 }
 
-Message Message::tool_json(std::string call_id,
-                           std::string tool_name,
+Message Message::tool_json(string call_id,
+                           string tool_name,
                            JsonValue value,
                            bool is_error) {
     Contents contents;
@@ -256,15 +257,15 @@ const Message::Contents& Message::contents() const noexcept {
     return contents_;
 }
 
-const std::vector<ToolCall>& Message::tool_calls() const noexcept {
+const vector<ToolCall>& Message::tool_calls() const noexcept {
     return tool_calls_;
 }
 
-const std::string& Message::tool_call_id() const noexcept {
+const string& Message::tool_call_id() const noexcept {
     return tool_call_id_;
 }
 
-const std::string& Message::tool_name() const noexcept {
+const string& Message::tool_name() const noexcept {
     return tool_name_;
 }
 
@@ -272,8 +273,8 @@ bool Message::is_tool_error() const noexcept {
     return tool_error_;
 }
 
-std::string Message::text() const {
-    std::string result;
+string Message::text() const {
+    string result;
     for (const Content& content : contents_) {
         if (content.type() == ContentType::text) {
             result += content.value();
@@ -294,11 +295,11 @@ Message& Message::set_provider_metadata(JsonValue metadata) {
 AIResponse::AIResponse(Message message_value)
     : message(std::move(message_value)) {}
 
-ProviderError::ProviderError(std::string message,
+ProviderError::ProviderError(string message,
                              Provider provider_value,
                              int status_value,
-                             std::string code_value,
-                             std::string request_id_value)
+                             string code_value,
+                             string request_id_value)
     : Error(std::move(message)),
       provider_(provider_value),
       status_(status_value),
@@ -313,11 +314,11 @@ int ProviderError::status() const noexcept {
     return status_;
 }
 
-const std::string& ProviderError::code() const noexcept {
+const string& ProviderError::code() const noexcept {
     return code_;
 }
 
-const std::string& ProviderError::request_id() const noexcept {
+const string& ProviderError::request_id() const noexcept {
     return request_id_;
 }
 

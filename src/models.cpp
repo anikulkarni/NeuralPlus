@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 
 namespace {
@@ -13,7 +14,7 @@ namespace {
 template <typename Config>
 Config configure_text_vision_model(Config config,
                                    const char* display_name,
-                                   std::size_t context_window) {
+                                   size_t context_window) {
     config.model.display_name = display_name;
     config.model.context_window = context_window;
     config.model.capabilities.text_input = true;
@@ -45,7 +46,7 @@ OpenAIConfig configure_openai(const char* model_id,
 
 AnthropicConfig configure_anthropic(const char* model_id,
                                     const char* display_name,
-                                    std::size_t context_window) {
+                                    size_t context_window) {
     AnthropicConfig config =
         configure_text_vision_model(AnthropicConfig(model_id),
                                     display_name,

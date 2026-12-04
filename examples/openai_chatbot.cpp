@@ -6,13 +6,15 @@
 #include <iostream>
 #include <utility>
 
+using namespace neuralplus::models::openai;
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "OpenAI chatbot using the real Responses API\n"
         << "Usage: neuralplus_openai_chatbot [options]\n"
         << "  --api-key KEY   Override OPENAI_API_KEY\n"
@@ -38,7 +40,7 @@ int main(int argc, const char* const* argv) {
         OpenAIConfig config =
             arguments.has("--model")
                 ? OpenAIConfig(arguments.require("--model"))
-                : models::openai::gpt_5_6_terra();
+                : gpt_5_6_terra();
         if (arguments.has("--model")) {
             config.model.capabilities = ModelCapabilities{};
             config.model.capabilities.text_input = true;
@@ -53,7 +55,7 @@ int main(int argc, const char* const* argv) {
         Session session(std::move(options));
         return run_chatbot(
             *client, session, arguments.optional("--prompt"));
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

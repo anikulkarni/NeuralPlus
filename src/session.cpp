@@ -7,14 +7,15 @@
 #include <stdexcept>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 
 namespace {
 
-std::string make_session_id() {
-    static std::atomic<unsigned long long> next_id{1};
+string make_session_id() {
+    static atomic<unsigned long long> next_id{1};
     return "session-" +
-           std::to_string(next_id.fetch_add(1, std::memory_order_relaxed));
+           std::to_string(next_id.fetch_add(1, memory_order_relaxed));
 }
 
 void require_idle(bool active) {
@@ -25,18 +26,18 @@ void require_idle(bool active) {
 
 }  // namespace
 
-bool SessionState::contains(std::string_view key) const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return values_.find(std::string(key)) != values_.end();
+bool SessionState::contains(string_view key) const {
+    lock_guard<mutex> lock(mutex_);
+    return values_.find(string(key)) != values_.end();
 }
 
-void SessionState::erase(std::string_view key) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    values_.erase(std::string(key));
+void SessionState::erase(string_view key) {
+    lock_guard<mutex> lock(mutex_);
+    values_.erase(string(key));
 }
 
 void SessionState::clear() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    lock_guard<mutex> lock(mutex_);
     values_.clear();
 }
 
@@ -45,12 +46,12 @@ Session::Session(SessionOptions options)
       system_message_(std::move(options.system_message)),
       messages_(std::move(options.messages)) {
     if (system_message_ && system_message_->empty()) {
-        throw std::invalid_argument("system message must not be empty");
+        throw invalid_argument("system message must not be empty");
     }
 
     for (const Message& message : messages_) {
         if (message.role() == Role::system) {
-            throw std::invalid_argument(
+            throw invalid_argument(
                 "restored messages must not contain a system message; "
                 "use SessionOptions::system_message");
         }
@@ -59,48 +60,48 @@ Session::Session(SessionOptions options)
 
 Session::~Session() = default;
 
-const std::string& Session::id() const noexcept {
+const string& Session::id() const noexcept {
     return id_;
 }
 
-void Session::set_system(std::string message) {
+void Session::set_system(string message) {
     if (message.empty()) {
-        throw std::invalid_argument("system message must not be empty");
+        throw invalid_argument("system message must not be empty");
     }
 
-    std::lock_guard<std::mutex> lock(messages_mutex_);
-    require_idle(active_.load(std::memory_order_acquire));
+    lock_guard<mutex> lock(messages_mutex_);
+    require_idle(active_.load(memory_order_acquire));
     if (!messages_.empty()) {
-        throw std::logic_error(
+        throw logic_error(
             "system message cannot change after conversation history begins");
     }
     system_message_ = std::move(message);
 }
 
-std::optional<std::string> Session::system() const {
-    std::lock_guard<std::mutex> lock(messages_mutex_);
+optional<string> Session::system() const {
+    lock_guard<mutex> lock(messages_mutex_);
     return system_message_;
 }
 
 void Session::append(Message message) {
     if (message.role() == Role::system) {
-        throw std::invalid_argument(
+        throw invalid_argument(
             "append does not accept system messages; use set_system");
     }
 
-    std::lock_guard<std::mutex> lock(messages_mutex_);
-    require_idle(active_.load(std::memory_order_acquire));
+    lock_guard<mutex> lock(messages_mutex_);
+    require_idle(active_.load(memory_order_acquire));
     messages_.push_back(std::move(message));
 }
 
 Session::Messages Session::messages() const {
-    std::lock_guard<std::mutex> lock(messages_mutex_);
+    lock_guard<mutex> lock(messages_mutex_);
     return messages_;
 }
 
 void Session::clear_messages() {
-    std::lock_guard<std::mutex> lock(messages_mutex_);
-    require_idle(active_.load(std::memory_order_acquire));
+    lock_guard<mutex> lock(messages_mutex_);
+    require_idle(active_.load(memory_order_acquire));
     messages_.clear();
 }
 
@@ -130,26 +131,26 @@ Session::RunLease Session::acquire() {
     // Pairing the semantic lease with the history mutex closes the small race
     // between a public append/set_system operation and the start of generation.
     // The mutex is released immediately; it is never held during provider I/O.
-    std::lock_guard<std::mutex> lock(messages_mutex_);
+    lock_guard<mutex> lock(messages_mutex_);
     bool expected = false;
     if (!active_.compare_exchange_strong(expected,
                                          true,
-                                         std::memory_order_acquire,
-                                         std::memory_order_relaxed)) {
+                                         memory_order_acquire,
+                                         memory_order_relaxed)) {
         throw SessionInUseError("session is already in use");
     }
     return RunLease(*this);
 }
 
 void Session::release() noexcept {
-    active_.store(false, std::memory_order_release);
+    active_.store(false, memory_order_release);
 }
 
 void Session::append_from_client(Message message) {
     if (message.role() == Role::system) {
-        throw std::invalid_argument(
+        throw invalid_argument(
             "client transcript must not contain system messages");
     }
-    std::lock_guard<std::mutex> lock(messages_mutex_);
+    lock_guard<mutex> lock(messages_mutex_);
     messages_.push_back(std::move(message));
 }

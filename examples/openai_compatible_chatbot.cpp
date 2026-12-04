@@ -6,13 +6,14 @@
 #include <iostream>
 #include <utility>
 
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Chatbot for a real OpenAI-compatible Chat Completions server\n"
         << "Usage: neuralplus_openai_compatible_chatbot [options]\n"
         << "  --base-url URL      Server root, default http://localhost:8000/v1\n"
@@ -58,7 +59,7 @@ int main(int argc, const char* const* argv) {
         Session session(std::move(options));
         return run_chatbot(
             *client, session, arguments.optional("--prompt"));
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

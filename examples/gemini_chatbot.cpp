@@ -6,13 +6,15 @@
 #include <iostream>
 #include <utility>
 
+using namespace neuralplus::models::gemini;
+using namespace std;
 using namespace neuralplus;
 using namespace neuralplus_examples;
 
 namespace {
 
 void usage() {
-    std::cout
+    cout
         << "Gemini chatbot using the real generateContent API\n"
         << "Usage: neuralplus_gemini_chatbot [options]\n"
         << "  --api-key KEY   Override GEMINI_API_KEY/GOOGLE_API_KEY\n"
@@ -38,7 +40,7 @@ int main(int argc, const char* const* argv) {
         GeminiConfig config =
             arguments.has("--model")
                 ? GeminiConfig(arguments.require("--model"))
-                : models::gemini::gemini_3_6_flash();
+                : gemini_3_6_flash();
         if (arguments.has("--model")) {
             config.model.capabilities = ModelCapabilities{};
             config.model.capabilities.text_input = true;
@@ -53,7 +55,7 @@ int main(int argc, const char* const* argv) {
         Session session(std::move(options));
         return run_chatbot(
             *client, session, arguments.optional("--prompt"));
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         return print_exception(error);
     }
 }

@@ -5,15 +5,17 @@
 
 #include <memory>
 
+using namespace neuralplus::models::openai;
+using namespace std;
 using namespace neuralplus;
 
 int main() {
-    auto transport = std::make_shared<MockHttpTransport>(
+    auto transport = make_shared<MockHttpTransport>(
         [](const HttpRequest&) { return HttpResponse{}; });
     ClientOptions options;
     options.transport = std::move(transport);
 
-    OpenAIConfig config = models::openai::gpt_5_6_terra();
+    OpenAIConfig config = gpt_5_6_terra();
     config.api_key = "non-secret-test-key";
     auto client = make_client(std::move(config), options);
 
