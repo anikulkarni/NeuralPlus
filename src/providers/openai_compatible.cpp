@@ -189,7 +189,7 @@ void append_compatible_history(JsonValue& messages, const Message& message) {
     JsonValue body = merged_provider_options(config.model.provider_options,
                                                               request.options.provider_options);
     body["model"] = config.model.id;
-    body["stream"] = false;
+    body["stream"] = static_cast<bool>(request.options.on_text_delta);
 
     JsonValue messages = JsonValue::array();
     const auto system = compatible_system_instruction(request);
@@ -610,6 +610,7 @@ class OpenAICompatibleClient::Impl {
 
     [[nodiscard]] AIResponse generate(const AIRequest& request) const {
         HttpRequest http_request;
+        http_request.cancellation = request.options.cancellation;
         http_request.method = HttpMethod::post;
         http_request.url = endpoint_;
         http_request.headers = {{"Content-Type", "application/json"}};
@@ -625,7 +626,8 @@ class OpenAICompatibleClient::Impl {
         const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {configured_secret});
         try {
-            HttpResponse response = transport_->send(http_request);
+            HttpResponse response = send_provider_request(
+                *transport_, http_request, Provider::openai_compatible, request.options, sensitive_values);
             redact_sensitive_response(
                 response, sensitive_values);
             return parse_compatible_response(response, request);

@@ -1572,6 +1572,28 @@ void test_retry_policy() {
     invalid.max_attempts = 0;
     require_throws<ConfigurationError>([&] { RetryHttpTransport rejected(transient, invalid); },
                                        "zero attempts rejected");
+
+    auto token = make_shared<CancellationToken>();
+    request.cancellation = token;
+    auto cancel = make_shared<MockHttpTransport>([&](const HttpRequest&) {
+        token->cancel();
+        HttpResponse response;
+        response.status = 429;
+        return response;
+    });
+    RetryHttpTransport cancelled(cancel, policy);
+    require_throws<CancellationError>([&] { (void)cancelled.send(request); },
+                                      "cancellation stops retries");
+
+    FunctionAIClient client(test_model(), [](const AIRequest&) {
+        return AIResponse(Message::assistant("unused"));
+    });
+    GenerateOptions options;
+    options.cancellation = token;
+    Session session;
+    require_throws<CancellationError>([&] { (void)client.generate(session, "hello", options); },
+                                      "pre-cancelled generation");
+    require(session.messages().empty(), "pre-cancelled request does not modify session");
 }
 
 void test_configuration_and_input_validation() {

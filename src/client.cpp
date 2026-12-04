@@ -376,6 +376,9 @@ const ModelDescriptor& AIClient::model() const noexcept {
 AIResponse AIClient::generate(Session& session,
                               const Message& input,
                               const GenerateOptions& options) {
+    if (options.cancellation && options.cancellation->cancelled()) {
+        throw CancellationError("generation cancelled");
+    }
     validate_input(input);
     if (options.temperature &&
         (!isfinite(*options.temperature) || *options.temperature < 0.0)) {
@@ -413,6 +416,9 @@ AIResponse AIClient::generate(Session& session,
         for (size_t round = 1;
              round <= options_.max_model_rounds;
              ++round) {
+            if (options.cancellation && options.cancellation->cancelled()) {
+                throw CancellationError("generation cancelled");
+            }
             AIRequest request;
             request.session_id = session.id();
             request.run_id = run_id;
@@ -437,6 +443,9 @@ AIResponse AIClient::generate(Session& session,
             trace(provider_start);
 
             AIResponse response = generate_once(request);
+            if (options.cancellation && options.cancellation->cancelled()) {
+                throw CancellationError("generation cancelled");
+            }
             if (response.message.role() != Role::assistant) {
                 throw ProviderError(
                     "provider response message must have assistant role",
@@ -558,6 +567,10 @@ AIResponse AIClient::generate(Session& session,
                 tool_result.set_provider_metadata(
                     execution.call.provider_metadata);
                 session.append_from_client(std::move(tool_result));
+            }
+
+            if (options.cancellation && options.cancellation->cancelled()) {
+                throw CancellationError("generation cancelled");
             }
 
             if (saw_error && options_.stop_on_tool_error) {

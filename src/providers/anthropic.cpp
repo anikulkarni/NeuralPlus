@@ -156,11 +156,9 @@ void append_anthropic_history(JsonValue& messages, const Message& message) {
     JsonValue body = merged_provider_options(config.model.provider_options,
                                                               request.options.provider_options);
     body["model"] = config.model.id;
-    // The normalized client consumes one complete JSON response. Anthropic
-    // streaming uses server-sent events and is intentionally a separate
-    // protocol shape.
+    // Streaming uses server-sent events and follows the callback setting.
     // https://docs.anthropic.com/en/api/messages
-    body["stream"] = false;
+    body["stream"] = static_cast<bool>(request.options.on_text_delta);
     body["max_tokens"] =
         request.options.max_output_tokens.value_or(config.default_max_output_tokens);
 
@@ -412,6 +410,7 @@ class AnthropicClient::Impl {
 
     [[nodiscard]] AIResponse generate(const AIRequest& request) const {
         HttpRequest http_request;
+        http_request.cancellation = request.options.cancellation;
         http_request.method = HttpMethod::post;
         http_request.url = endpoint_;
         http_request.headers = {
@@ -424,7 +423,8 @@ class AnthropicClient::Impl {
         const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {api_key_});
         try {
-            HttpResponse response = transport_->send(http_request);
+            HttpResponse response = send_provider_request(
+                *transport_, http_request, Provider::anthropic, request.options, sensitive_values);
             redact_sensitive_response(
                 response, sensitive_values);
             return parse_anthropic_response(response);

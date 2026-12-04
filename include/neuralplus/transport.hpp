@@ -57,6 +57,13 @@ struct HttpRequest {
 
     /// Complete request timeout.
     std::chrono::milliseconds timeout{60000};
+
+    /// Optional cooperative cancellation signal.
+    std::shared_ptr<CancellationToken> cancellation;
+
+    /// Optional response-body callback for successful HTTP responses. A custom
+    /// transport may omit callbacks and return the complete body instead.
+    std::function<void(std::string_view)> on_body;
 };
 
 /// Provider-independent HTTP response.

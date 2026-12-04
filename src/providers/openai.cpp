@@ -133,11 +133,10 @@ void append_openai_history(JsonValue& input, const Message& message) {
     JsonValue body = merged_provider_options(config.model.provider_options,
                                                               request.options.provider_options);
     body["model"] = config.model.id;
-    // AIClient::generate is a synchronous request/response API. Streaming and
-    // background Responses have different wire lifecycles, so provider
-    // options cannot switch those modes on.
+    // Streaming is selected by the callback; background requests have a
+    // different lifecycle and are not enabled through provider options.
     // https://developers.openai.com/api/reference/resources/responses/methods/create
-    body["stream"] = false;
+    body["stream"] = static_cast<bool>(request.options.on_text_delta);
     body["background"] = false;
 
     JsonValue input = JsonValue::array();
@@ -477,6 +476,7 @@ class OpenAIClient::Impl {
 
     [[nodiscard]] AIResponse generate(const AIRequest& request) const {
         HttpRequest http_request;
+        http_request.cancellation = request.options.cancellation;
         http_request.method = HttpMethod::post;
         http_request.url = endpoint_;
         http_request.headers = {
@@ -495,7 +495,8 @@ class OpenAIClient::Impl {
         const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {api_key_});
         try {
-            HttpResponse response = transport_->send(http_request);
+            HttpResponse response = send_provider_request(
+                *transport_, http_request, Provider::openai, request.options, sensitive_values);
             redact_sensitive_response(
                 response, sensitive_values);
             return parse_openai_response(response);

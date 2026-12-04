@@ -7,10 +7,11 @@
 
 #include <algorithm>
 #include <charconv>
-#include <random>
-#include <thread>
+#include <exception>
 #include <limits>
+#include <random>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 using namespace std;
@@ -217,17 +218,32 @@ void set_option(CURL* handle, CURLoption option, void* value) {
 struct BodyWriteContext {
     string* body;
     size_t limit;
+    const HttpRequest* request;
+    int* response_status;
     bool limit_exceeded{false};
     bool write_failed{false};
+    exception_ptr callback_error{};
 };
 
 struct HeaderWriteContext {
     vector<HttpHeader>* headers;
     size_t limit;
+    int* response_status;
     size_t received{0};
     bool limit_exceeded{false};
     bool write_failed{false};
 };
+
+void throw_if_cancelled(const shared_ptr<CancellationToken>& token) {
+    if (token && token->cancelled()) {
+        throw CancellationError("HTTP request cancelled");
+    }
+}
+
+int curl_progress(void* context, curl_off_t, curl_off_t, curl_off_t, curl_off_t) noexcept {
+    const auto* token = static_cast<const CancellationToken*>(context);
+    return token != nullptr && token->cancelled() ? 1 : 0;
+}
 
 bool retryable_status(int status) noexcept {
     return status == 408 || status == 429 || status == 500 ||
@@ -250,6 +266,16 @@ optional<milliseconds> retry_after(const HttpResponse& response) {
     return remaining <= system_clock::duration::zero()
                ? milliseconds::zero()
                : duration_cast<milliseconds>(remaining);
+}
+
+void wait_for_retry(milliseconds delay, const shared_ptr<CancellationToken>& token) {
+    while (delay > milliseconds::zero()) {
+        throw_if_cancelled(token);
+        const auto interval = min(delay, milliseconds{25});
+        this_thread::sleep_for(interval);
+        delay -= interval;
+    }
+    throw_if_cancelled(token);
 }
 
 optional<size_t> callback_bytes(size_t item_size,
@@ -276,6 +302,15 @@ size_t write_body(char* data,
     }
     try {
         context->body->append(data, *bytes);
+        if (context->request->on_body && *context->response_status >= 200 &&
+            *context->response_status < 300) {
+            try {
+                context->request->on_body(string_view(data, *bytes));
+            } catch (...) {
+                context->callback_error = current_exception();
+                return 0;
+            }
+        }
     } catch (...) {
         context->write_failed = true;
         return 0;
@@ -303,6 +338,17 @@ size_t write_header(char* data,
         // colon and is intentionally skipped.
         // https://www.rfc-editor.org/rfc/rfc9110.html#section-5.2
         string line(data, *bytes);
+        if (line.compare(0, 5, "HTTP/") == 0) {
+            const auto space = line.find(' ');
+            int status = 0;
+            if (space != string::npos) {
+                const char* begin = line.data() + space + 1;
+                const char* end = line.data() + line.size();
+                if (from_chars(begin, end, status).ec == errc{}) {
+                    *context->response_status = status;
+                }
+            }
+        }
         const auto separator = line.find(':');
         if (separator == string::npos) {
             return *bytes;
@@ -373,6 +419,7 @@ CurlHttpTransport::CurlHttpTransport(HttpTransportOptions options)
 CurlHttpTransport::~CurlHttpTransport() = default;
 
 HttpResponse CurlHttpTransport::send(const HttpRequest& request) {
+    throw_if_cancelled(request.cancellation);
     if (request.url.empty()) {
         throw ConfigurationError("HTTP request URL must not be empty");
     }
@@ -383,12 +430,22 @@ HttpResponse CurlHttpTransport::send(const HttpRequest& request) {
     }
 
     HttpResponse response;
+    int response_status_for_callbacks = 0;
     BodyWriteContext body_context{
-        &response.body, impl_->options.max_response_body_bytes};
+        &response.body, impl_->options.max_response_body_bytes,
+        &request, &response_status_for_callbacks};
     HeaderWriteContext header_context{
-        &response.headers, impl_->options.max_response_header_bytes};
+        &response.headers, impl_->options.max_response_header_bytes,
+        &response_status_for_callbacks};
     set_option(handle.value, CURLOPT_URL, request.url.c_str());
     set_option(handle.value, CURLOPT_NOSIGNAL, 1L);
+    if (request.cancellation) {
+        set_option(handle.value, CURLOPT_NOPROGRESS, 0L);
+        if (curl_easy_setopt(handle.value, CURLOPT_XFERINFOFUNCTION, &curl_progress) != CURLE_OK) {
+            throw TransportError("libcurl request configuration failed");
+        }
+        set_option(handle.value, CURLOPT_XFERINFODATA, request.cancellation.get());
+    }
     set_option(handle.value, CURLOPT_FOLLOWLOCATION, 0L);
 #if LIBCURL_VERSION_NUM >= 0x075500
     set_option(handle.value, CURLOPT_PROTOCOLS_STR, "http,https");
@@ -475,6 +532,8 @@ HttpResponse CurlHttpTransport::send(const HttpRequest& request) {
     }
 
     const CURLcode result = curl_easy_perform(handle.value);
+    if (body_context.callback_error) rethrow_exception(body_context.callback_error);
+    throw_if_cancelled(request.cancellation);
     if (result != CURLE_OK) {
         if (body_context.limit_exceeded ||
             header_context.limit_exceeded) {
@@ -516,21 +575,14 @@ MockHttpTransport::MockHttpTransport(Handler handler)
 MockHttpTransport::~MockHttpTransport() = default;
 
 HttpResponse MockHttpTransport::send(const HttpRequest& request) {
+    throw_if_cancelled(request.cancellation);
     {
         lock_guard<mutex> lock(mutex_);
         requests_.push_back(request);
     }
-    return handler_(request);
-}
-
-vector<HttpRequest> MockHttpTransport::requests() const {
-    lock_guard<mutex> lock(mutex_);
-    return requests_;
-}
-
-void MockHttpTransport::clear_requests() {
-    lock_guard<mutex> lock(mutex_);
-    requests_.clear();
+    auto response = handler_(request);
+    throw_if_cancelled(request.cancellation);
+    return response;
 }
 
 RetryHttpTransport::RetryHttpTransport(shared_ptr<HttpTransport> transport, RetryPolicy policy)
@@ -547,21 +599,45 @@ RetryHttpTransport::~RetryHttpTransport() = default;
 HttpResponse RetryHttpTransport::send(const HttpRequest& request) {
     milliseconds backoff = policy_.initial_delay;
     for (size_t attempt = 1; ; ++attempt) {
+        throw_if_cancelled(request.cancellation);
         optional<milliseconds> server_delay;
+        bool delivered_body = false;
+        HttpRequest attempt_request = request;
+        if (request.on_body) {
+            attempt_request.on_body = [&](string_view bytes) {
+                delivered_body = true;
+                request.on_body(bytes);
+            };
+        }
         try {
-            HttpResponse response = transport_->send(request);
-            if (!retryable_status(response.status) || attempt >= policy_.max_attempts) return response;
+            HttpResponse response = transport_->send(attempt_request);
+            if (!retryable_status(response.status) || attempt >= policy_.max_attempts ||
+                delivered_body) {
+                return response;
+            }
             server_delay = retry_after(response);
+            // Never retry sooner than a server's requested delay.
             if (server_delay && *server_delay > policy_.max_delay) return response;
         } catch (const TransportError&) {
-            if (!policy_.retry_transport_errors || attempt >= policy_.max_attempts) throw;
+            if (!policy_.retry_transport_errors || attempt >= policy_.max_attempts ||
+                delivered_body) throw;
         }
         auto delay = server_delay.value_or(backoff);
         if (!server_delay && policy_.jitter && delay.count() > 0) {
             thread_local mt19937_64 generator{random_device{}()};
             delay = milliseconds{uniform_int_distribution<long long>(0, delay.count())(generator)};
         }
-        this_thread::sleep_for(delay);
+        wait_for_retry(delay, request.cancellation);
         backoff = backoff > policy_.max_delay / 2 ? policy_.max_delay : backoff * 2;
     }
+}
+
+vector<HttpRequest> MockHttpTransport::requests() const {
+    lock_guard<mutex> lock(mutex_);
+    return requests_;
+}
+
+void MockHttpTransport::clear_requests() {
+    lock_guard<mutex> lock(mutex_);
+    requests_.clear();
 }

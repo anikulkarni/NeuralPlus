@@ -10,11 +10,15 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -335,6 +339,21 @@ struct ModelDescriptor {
     JsonValue provider_options = JsonValue::object();
 };
 
+/// Thread-safe cooperative cancellation signal shared by a caller and a request.
+class CancellationToken final {
+public:
+    /// Requests cancellation. A token remains cancelled for its lifetime.
+    void cancel() noexcept { cancelled_.store(true, std::memory_order_relaxed); }
+
+    /// Returns whether cancellation has been requested.
+    [[nodiscard]] bool cancelled() const noexcept {
+        return cancelled_.load(std::memory_order_relaxed);
+    }
+
+private:
+    std::atomic<bool> cancelled_{false};
+};
+
 /// Per-call generation settings shared by all providers.
 struct GenerateOptions {
     /// Sampling temperature, when the provider/model accepts it.
@@ -342,6 +361,12 @@ struct GenerateOptions {
 
     /// Maximum generated tokens for this call.
     std::optional<std::size_t> max_output_tokens;
+
+    /// Optional cooperative cancellation signal; create a fresh token per call.
+    std::shared_ptr<CancellationToken> cancellation;
+
+    /// Receive incremental text in provider order when streaming is supported.
+    std::function<void(std::string_view)> on_text_delta;
 
     /// Provider request fields merged before stable SDK fields are applied.
     JsonValue provider_options = JsonValue::object();
@@ -452,6 +477,12 @@ public:
 
 /// An HTTP transport could not complete a request.
 class NEURALPLUS_API TransportError final : public Error {
+public:
+    using Error::Error;
+};
+
+/// A generation or HTTP request was cooperatively cancelled.
+class NEURALPLUS_API CancellationError final : public Error {
 public:
     using Error::Error;
 };

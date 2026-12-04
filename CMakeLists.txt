@@ -97,6 +97,7 @@ set(
     src/providers/openai.cpp
     src/providers/openai_compatible.cpp
     src/session.cpp
+    src/streaming.cpp
     src/tool.cpp
     src/tracing.cpp
     src/transport.cpp
@@ -245,6 +246,11 @@ if(NEURALPLUS_BUILD_TESTS)
     target_link_libraries(neuralplus_provider_tests PRIVATE NeuralPlus::neuralplus)
     neuralplus_enable_strict_warnings(neuralplus_provider_tests)
     add_test(NAME neuralplus_provider_tests COMMAND neuralplus_provider_tests)
+
+    add_executable(neuralplus_streaming_tests tests/streaming_tests.cpp)
+    target_link_libraries(neuralplus_streaming_tests PRIVATE NeuralPlus::neuralplus)
+    neuralplus_enable_strict_warnings(neuralplus_streaming_tests)
+    add_test(NAME neuralplus_streaming_tests COMMAND neuralplus_streaming_tests)
 
     add_executable(neuralplus_model_tests tests/model_tests.cpp)
     target_link_libraries(neuralplus_model_tests PRIVATE NeuralPlus::neuralplus)

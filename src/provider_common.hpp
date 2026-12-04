@@ -51,6 +51,12 @@ void apply_extra_headers(std::vector<HttpHeader>& headers,
 void redact_sensitive_response(
     HttpResponse& response, const SensitiveValues& sensitive_values);
 
+/// Sends a request, decoding provider SSE into the normal response envelope
+/// and forwarding text fragments when a streaming callback is present.
+[[nodiscard]] HttpResponse send_provider_request(
+    HttpTransport& transport, HttpRequest request, Provider provider,
+    const GenerateOptions& options, const SensitiveValues& sensitive_values);
+
 [[noreturn]] void throw_redacted_provider_error(
     const ProviderError& error, const SensitiveValues& sensitive_values);
 

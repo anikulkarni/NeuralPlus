@@ -700,8 +700,12 @@ class GeminiClient::Impl {
 
     [[nodiscard]] AIResponse generate(const AIRequest& request) const {
         HttpRequest http_request;
+        http_request.cancellation = request.options.cancellation;
         http_request.method = HttpMethod::post;
-        http_request.url = endpoint_;
+        http_request.url = request.options.on_text_delta
+            ? endpoint_.substr(0, endpoint_.size() - string(":generateContent").size()) +
+                  ":streamGenerateContent?alt=sse"
+            : endpoint_;
         http_request.headers = {
             {"x-goog-api-key", api_key_},
             {"Content-Type", "application/json"},
@@ -711,7 +715,8 @@ class GeminiClient::Impl {
         const auto sensitive_values = collect_sensitive_values(
             http_request.headers, {api_key_});
         try {
-            HttpResponse response = transport_->send(http_request);
+            HttpResponse response = send_provider_request(
+                *transport_, http_request, Provider::gemini, request.options, sensitive_values);
             redact_sensitive_response(
                 response, sensitive_values);
             return parse_gemini_response(response, request);
