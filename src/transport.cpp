@@ -6,6 +6,10 @@
 #include <curl/curl.h>
 
 #include <algorithm>
+#include <charconv>
+#include <ctime>
+#include <random>
+#include <thread>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -225,6 +229,41 @@ struct HeaderWriteContext {
     bool limit_exceeded{false};
     bool write_failed{false};
 };
+
+bool retryable_status(int status) noexcept {
+    return status == 408 || status == 429 || status == 500 ||
+           status == 502 || status == 503 || status == 504;
+}
+
+optional<milliseconds> retry_after(const HttpResponse& response) {
+    const auto value = response.header("Retry-After");
+    if (!value) return nullopt;
+    const string trimmed = trim_ascii(*value);
+    long long seconds = 0;
+    const auto parsed = from_chars(trimmed.data(), trimmed.data() + trimmed.size(), seconds);
+    if (parsed.ec == errc::result_out_of_range &&
+        parsed.ptr == trimmed.data() + trimmed.size() && !trimmed.empty() &&
+        trimmed.front() >= '0' && trimmed.front() <= '9') {
+        return (milliseconds::max)();
+    }
+    if (parsed.ec == errc{} && parsed.ptr == trimmed.data() + trimmed.size() && seconds >= 0) {
+        if (seconds > (milliseconds::max)().count() / 1000) return (milliseconds::max)();
+        return milliseconds(seconds * 1000);
+    }
+    const time_t date = curl_getdate(trimmed.c_str(), nullptr);
+    if (date == static_cast<time_t>(-1)) return nullopt;
+    const time_t now = time(nullptr);
+    if (now == static_cast<time_t>(-1)) return (milliseconds::max)();
+    // Compare in seconds before converting: distant HTTP dates can exceed the
+    // representable range of system_clock's finer-grained duration.
+    const double remaining_seconds = difftime(date, now);
+    if (remaining_seconds <= 0.0) return milliseconds::zero();
+    const double remaining_ms = remaining_seconds * 1000.0;
+    if (remaining_ms >= static_cast<double>((milliseconds::max)().count())) {
+        return (milliseconds::max)();
+    }
+    return milliseconds(static_cast<milliseconds::rep>(remaining_ms));
+}
 
 optional<size_t> callback_bytes(size_t item_size,
                                           size_t item_count) {
@@ -505,4 +544,37 @@ vector<HttpRequest> MockHttpTransport::requests() const {
 void MockHttpTransport::clear_requests() {
     lock_guard<mutex> lock(mutex_);
     requests_.clear();
+}
+
+RetryHttpTransport::RetryHttpTransport(shared_ptr<HttpTransport> transport, RetryPolicy policy)
+    : transport_(std::move(transport)), policy_(policy) {
+    if (!transport_ || policy_.max_attempts == 0 ||
+        policy_.initial_delay.count() < 0 || policy_.max_delay.count() < 0 ||
+        policy_.initial_delay > policy_.max_delay) {
+        throw ConfigurationError("invalid HTTP retry policy or transport");
+    }
+}
+
+RetryHttpTransport::~RetryHttpTransport() = default;
+
+HttpResponse RetryHttpTransport::send(const HttpRequest& request) {
+    milliseconds backoff = policy_.initial_delay;
+    for (size_t attempt = 1; ; ++attempt) {
+        optional<milliseconds> server_delay;
+        try {
+            HttpResponse response = transport_->send(request);
+            if (!retryable_status(response.status) || attempt >= policy_.max_attempts) return response;
+            server_delay = retry_after(response);
+            if (server_delay && *server_delay > policy_.max_delay) return response;
+        } catch (const TransportError&) {
+            if (!policy_.retry_transport_errors || attempt >= policy_.max_attempts) throw;
+        }
+        auto delay = server_delay.value_or(backoff);
+        if (!server_delay && policy_.jitter && delay.count() > 0) {
+            thread_local mt19937_64 generator{random_device{}()};
+            delay = milliseconds{uniform_int_distribution<long long>(0, delay.count())(generator)};
+        }
+        this_thread::sleep_for(delay);
+        backoff = backoff > policy_.max_delay / 2 ? policy_.max_delay : backoff * 2;
+    }
 }
