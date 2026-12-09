@@ -5,11 +5,29 @@ SPDX-License-Identifier: Apache-2.0
 
 # Changelog
 
-NeuralPlus releases use `MAJOR.MINOR.PATCH` versioning. Minor releases add
-backward-compatible features, patch releases contain backward-compatible fixes,
-and major releases may contain breaking public API changes.
+NeuralPlus uses `MAJOR.MINOR.PATCH` version numbers. During the 0.2 series,
+patch releases can add backward-compatible features and fixes, usually with
+one primary feature per release. Version 0.3.0 marks the next feature
+milestone. Breaking API changes require an appropriately versioned release and
+migration guidance.
 
 ## Unreleased
+
+## 0.2.1 - Unreleased
+
+### Added
+
+- Opt-in retry and rate-limit handling with bounded exponential backoff,
+  jitter, and `Retry-After` support for the built-in provider clients.
+- Updated provider model configurations and multimodal fixtures.
+- Sanitizer and static-analysis CI jobs.
+
+### Changed
+
+- Preserve the 0.2.0 `ClientOptions` layout; enable retries by wrapping an
+  HTTP transport instead of adding a field to the options structure.
+- Use macOS 15 for the hosted CI build and improve CI dependency resilience.
+- Clarify contributor copyright notices while retaining the Apache 2.0 license.
 
 ## 0.2.0 - 2026-07-24
 

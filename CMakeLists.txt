@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(
     NeuralPlus
-    VERSION 0.2.0
+    VERSION 0.2.1
     DESCRIPTION "An open-source, provider-independent C++17 AI SDK and LLM client library"
     LANGUAGES CXX
 )
@@ -250,6 +250,25 @@ if(NEURALPLUS_BUILD_TESTS)
     target_link_libraries(neuralplus_model_tests PRIVATE NeuralPlus::neuralplus)
     neuralplus_enable_strict_warnings(neuralplus_model_tests)
     add_test(NAME neuralplus_model_tests COMMAND neuralplus_model_tests)
+
+    add_executable(neuralplus_retry_integration tests/retry_integration.cpp)
+    target_link_libraries(neuralplus_retry_integration PRIVATE NeuralPlus::neuralplus)
+    neuralplus_enable_strict_warnings(neuralplus_retry_integration)
+    add_test(NAME neuralplus_retry_integration COMMAND neuralplus_retry_integration)
+
+    foreach(compat_mode IN ITEMS current legacy)
+        set(compat_target "neuralplus_compat_0_2_0_${compat_mode}")
+        add_executable(${compat_target} tests/compatibility_v0_2_0.cpp)
+        if(compat_mode STREQUAL "legacy")
+            target_include_directories(
+                ${compat_target} BEFORE PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/compat/v0_2_0"
+            )
+        endif()
+        target_link_libraries(${compat_target} PRIVATE NeuralPlus::neuralplus)
+        neuralplus_enable_strict_warnings(${compat_target})
+        add_test(NAME ${compat_target} COMMAND ${compat_target})
+    endforeach()
 
     add_test(
         NAME neuralplus_package_version_compatibility

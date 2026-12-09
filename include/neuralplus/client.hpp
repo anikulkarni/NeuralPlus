@@ -32,9 +32,6 @@ struct ClientOptions {
     /// Injectable transport; null selects CurlHttpTransport.
     std::shared_ptr<HttpTransport> transport;
 
-    /// Optional retry policy; one attempt by default.
-    RetryPolicy retry_policy;
-
     /// Hard limit for provider requests in one generation.
     std::size_t max_model_rounds{8};
 
