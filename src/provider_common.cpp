@@ -207,8 +207,7 @@ void validate_provider(const ModelDescriptor& model, Provider expected) {
 }
 
 shared_ptr<HttpTransport> resolve_transport(const ClientOptions& options) {
-    auto transport = options.transport ? options.transport : make_default_http_transport();
-    return make_shared<RetryHttpTransport>(std::move(transport), options.retry_policy);
+    return options.transport ? options.transport : make_default_http_transport();
 }
 
 string resolve_required_credential(const optional<string>& explicit_value,

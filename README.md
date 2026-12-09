@@ -219,6 +219,7 @@ real built-in provider clients:
 - [Getting started](docs/GETTING_STARTED.md)
 - [Architecture and class diagram](docs/ARCHITECTURE.md)
 - [Model configurations](docs/MODELS.md)
+- [Retries and rate limits](docs/RETRIES.md)
 - [Provider examples](docs/EXAMPLES.md)
 - [Generating Doxygen documentation](docs/DOXYGEN.md)
 - [Extending clients, tools, and tracing](docs/EXTENDING.md)
@@ -243,7 +244,7 @@ non-preset commands.
 ## Supported environments
 
 The library targets C++17 on Linux, macOS, and Windows. Every CI run covers
-Ubuntu 22.04/24.04, macOS 14, Windows Server 2022, Rocky Linux 9, Debian 12,
+Ubuntu 22.04/24.04, macOS 15, Windows Server 2022, Rocky Linux 9, Debian 12,
 Red Hat UBI 9, Oracle Linux 9, and CentOS Stream 9. UBI is a compatibility
 signal for RHEL 9, not Red Hat certification. See
 [Getting started](https://github.com/anikulkarni/NeuralPlus/blob/main/docs/GETTING_STARTED.md#platform-support)
