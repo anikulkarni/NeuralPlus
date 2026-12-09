@@ -15,7 +15,7 @@ primary feature per release. Source and binary compatibility within the series
 are important release checks. Version 0.3.0 is the milestone for completing and
 stabilizing the features below.
 
-## 0.2.1 — retry and rate-limit handling (planned)
+## 0.2.1 — retry and rate-limit handling
 
 - [x] Opt-in retry policy with bounded backoff, jitter, and `Retry-After`
 - [x] Preserve the 0.2.0 client options layout

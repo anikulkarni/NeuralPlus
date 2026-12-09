@@ -13,7 +13,7 @@ migration guidance.
 
 ## Unreleased
 
-## 0.2.1 - Unreleased
+## 0.2.1
 
 ### Added
 
